@@ -176,12 +176,37 @@ def selftest() -> int:
     twin = table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})
     expect("twin: the other kind of order-six move (a 3-cycle with a 2-cycle) fixes a word and gives 3 : 4 : 4 : 4",
            twin["delta"] == [3, 4, 4, 4] and 1 in twin["cycles"]["words"])
-    line = lambda trio: frozenset(LABEL[i] ^ LABEL[j] for i, j in trio)
-    spread = [line(x) for x in (((1, 2), (1, 4), (2, 4)), ((3, 5), (3, 6), (5, 6)), ((1, 5), (2, 3), (4, 6)),
-                                ((1, 3), (2, 6), (4, 5)), ((1, 6), (2, 5), (3, 4)))]
+    # The five lines are not typed in: they come from sorting the fifteen pairs of
+    # remainders by the ratio of their two members modulo 7.
+    ratio = lambda c: {frozenset((s, c * s % 7)) for s in range(1, 7)}
+    squares = {s * s % 7 for s in range(1, 7)}                       # {1, 2, 4}
+    others = set(range(1, 7)) - squares                              # {3, 5, 6}
+    triangle_a = {e for e in ratio(2) if e <= squares}
+    triangle_b = {e for e in ratio(2) if e <= others}
+    leaving_a = {frozenset((s, 3 * s % 7)) for s in squares}         # division steps out of {1, 2, 4}
+    leaving_b = {frozenset((s, 3 * s % 7)) for s in others}          # division steps out of {3, 5, 6}
+    opposite = ratio(6)                                              # s with 7 - s
+    expect("sorted by the ratio of their two remainders modulo 7, the fifteen pairs are: ratio 2 or 4, two triangles, on "
+           "{1, 2, 4} and on {3, 5, 6}; ratio 3 or 5, the six steps of the division; ratio 6, the three pairs s and 7 - s",
+           squares == {1, 2, 4} and ratio(2) == ratio(4) and ratio(3) == ratio(5)
+           and ratio(3) == {frozenset((a, move[a])) for a in move}
+           and (len(ratio(2)), len(ratio(3)), len(opposite)) == (6, 6, 3)
+           and len(ratio(2) | ratio(3) | opposite) == 15
+           and opposite == {frozenset((1, 6)), frozenset((2, 5)), frozenset((3, 4))})
+    orbit, digs = scene(10, 7)["orbit"], scene(10, 7)["digits"]
+    expect("the remainders 1, 2, 4 emit the digits 1, 2, 5 and the remainders 3, 5, 6 emit 4, 7, 8: the alternate "
+           "positions of 142857",
+           sorted(d for s, d in zip(orbit, digs) if s in squares) == [1, 2, 5]
+           and sorted(d for s, d in zip(orbit, digs) if s in others) == [4, 7, 8]
+           and [s in squares for s in orbit] == [True, False] * 3)
+    line = lambda edges: frozenset(LABEL[min(e)] ^ LABEL[max(e)] for e in edges)
+    spread = [line(x) for x in (triangle_a, triangle_b, leaving_a, leaving_b, opposite)]
+    expect("twin: ratio 3 taken whole is six pairs, not a line; it is the two halves, steps out of {1, 2, 4} and steps "
+           "out of {3, 5, 6}, that are lines",
+           len(line(ratio(3))) == 6 and len(line(leaving_a)) == 3 == len(line(leaving_b)))
     xor3 = lambda s: 0 if len(s) != 3 else list(s)[0] ^ list(s)[1] ^ list(s)[2]
-    expect("the fifteen words fall into five lines of three (each line XORs to zero), and T carries the five lines "
-           "to one another: 15 = 5 x 3",
+    expect("those five sets of three pairs are five lines of words (each XORs to zero), together they are all "
+           "fifteen words, and T carries the five lines to one another: 15 = 5 x 3",
            all(xor3(s) == 0 for s in spread) and len(frozenset().union(*spread)) == 15
            and all(frozenset(T(v) for v in s) in spread for s in spread))
     expect("each word is read as 0 by seven readers and as 1 by eight: 15 = 7 + 8",
