@@ -181,6 +181,31 @@ def scene(b: int, n: int) -> dict:
     }
 
 
+def channel_coefficients(d: int, m: int) -> list[int]:
+    """The integer coefficients of prism channel d for a return of length m:
+    c_d(k) for k = 0 .. m-1, where c_d(k) is the sum of e * mu(d/e) over the
+    common divisors e of d and k. For m = 6 these are the four rows
+    (1,1,1,1,1,1), (1,-1,1,-1,1,-1), (2,-1,-1,2,-1,-1), (2,1,-1,-2,-1,1)."""
+    return [sum(e * mobius(d // e) for e in divisors(gcd(d, k) or d)) for k in range(m)]
+
+
+def prism(values: list[int]) -> dict[int, list[int]]:
+    """Resolve one period of values through every channel, taking every
+    position as origin in turn. Returns {d: [channel d at origin 0, 1, ...]}
+    for each divisor d of the period.
+
+    Nothing is divided: the channels sum to (period) x (the value at the
+    origin), each is annihilated by every other, and applying one twice gives
+    (period) x itself. So what each channel holds can be compared with the
+    others at one common scale, with no rounding and no phase."""
+    m = len(values)
+    out = {}
+    for d in divisors(m):
+        c = channel_coefficients(d, m)
+        out[d] = [sum(c[k] * values[(o + k) % m] for k in range(m)) for o in range(m)]
+    return out
+
+
 def alignments(b: int, n: int) -> dict:
     """One period of 1/n in base b, read as a scene.
 
@@ -262,6 +287,11 @@ def show_scene(s: dict) -> str:
                  + (f"{k} x {b ** width - 1}" if k is not None
                     else f"not a multiple of {b ** width - 1}: these blocks do not align"))
     L.append(f"  steps       {b} x remainder = digit x {n} + next remainder, at every position: {a['steps_recompose']}")
+    for d, vals in prism(s["digits"]).items():
+        shown = " ".join(map(str, vals)) if len(vals) <= 12 else " ".join(map(str, vals[:12])) + " ..."
+        note = "   (silent)" if not any(vals) else ""
+        L.append(f"  prism       channel {d}: {shown}{note}")
+    L.append(f"              the channels sum, at each position, to {s['period']} x its digit")
     return "\n".join(L)
 
 
@@ -504,6 +534,33 @@ def selftest() -> int:
            len(track(7, 10)) == 27 and scene(10, 7)["period"] == 6)
     expect("twin: starting the same process without dividing out the base never returns",
            all((1 + j * 7) != 1 for j in range(1, 500)))
+    expect("for a six-step return the channel coefficients are the four rows of the prismatic normalization",
+           [channel_coefficients(d, 6) for d in (1, 2, 3, 6)]
+           == [[1, 1, 1, 1, 1, 1], [1, -1, 1, -1, 1, -1], [2, -1, -1, 2, -1, -1], [2, 1, -1, -2, -1, 1]])
+
+    def _conv(x, y, m):
+        z = [0] * m
+        for i, u in enumerate(x):
+            for j, v in enumerate(y):
+                z[(i + j) % m] += u * v
+        return z
+    ok_sum = ok_orth = ok_idem = True
+    for m in range(1, 37):
+        cs = {d: channel_coefficients(d, m) for d in divisors(m)}
+        ok_sum &= [sum(c[k] for c in cs.values()) for k in range(m)] == [m] + [0] * (m - 1)
+        for d in cs:
+            ok_idem &= _conv(cs[d], cs[d], m) == [m * v for v in cs[d]]
+            ok_orth &= all(not any(_conv(cs[d], cs[e], m)) for e in cs if e != d)
+    expect("for every period up to 36: the channels sum to (period) x identity, each annihilates every other, "
+           "and each applied twice is (period) x itself", ok_sum and ok_orth and ok_idem)
+    p7 = prism(scene(10, 7)["digits"])
+    expect("the digits 1 4 2 8 5 7 through the prism: channel 1 is 27 at every origin, channel 2 is -11, 11 alternating, "
+           "channel 3 is silent, channel 6 is -10 -14 -4 10 14 4",
+           p7 == {1: [27] * 6, 2: [-11, 11] * 3, 3: [0] * 6, 6: [-10, -14, -4, 10, 14, 4]})
+    expect("and at each origin the four channels sum to six times that digit",
+           [sum(p7[d][o] for d in p7) for o in range(6)] == [6 * x for x in (1, 4, 2, 8, 5, 7)])
+    expect("twin: for 1/21 = 0.(047619), whose halves are not complements, channel 3 is not silent",
+           any(prism(scene(10, 21)["digits"])[3]) and prism(scene(10, 21)["digits"])[3][0] == -9)
     a7 = alignments(10, 7)
     expect("1/7 as a scene: digits 0, 3, 6, 9 never occur; no two positions share a digit; one digit tells positions apart",
            a7["excluded"] == [0, 3, 6, 9] and a7["ties"] == 0 and a7["separation"] == 1)
