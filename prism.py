@@ -751,6 +751,14 @@ def selftest() -> int:
            p7 == {1: [27] * 6, 2: [-11, 11] * 3, 3: [0] * 6, 6: [-10, -14, -4, 10, 14, 4]})
     expect("and at each origin the four channels sum to six times that digit",
            [sum(p7[d][o] for d in p7) for o in range(6)] == [6 * x for x in (1, 4, 2, 8, 5, 7)])
+    steps7 = [(1, 4, 2, 8, 5, 7)[(i + 1) % 6] - (1, 4, 2, 8, 5, 7)[i] for i in range(6)]
+    g7 = prism(steps7)
+    expect("the same channels on the steps from each digit to the next (the oriented displacement): channel 1 holds "
+           "none of it, and the others sum at each position to six times the step there",
+           steps7 == [3, -2, 6, -3, 2, -6] and g7[1] == [0] * 6
+           and [sum(g7[d][o] for d in g7) for o in range(6)] == [6 * x for x in steps7])
+    expect("twin: the digits themselves are not free of channel 1; only their steps are",
+           p7[1] != [0] * 6)
     expect("twin: for 1/21 = 0.(047619), whose halves are not complements, channel 3 is not silent",
            any(prism(scene(10, 21)["digits"])[3]) and prism(scene(10, 21)["digits"])[3][0] == -9)
     small = [(b, n) for b in range(2, 13) for n in range(2, 151) if gcd(b, n) == 1]
