@@ -60,3 +60,4 @@ Checked on `2026-12-01`, Python 3.9.6, against the OEIS export dated 17 October 
 - Girstmair's papers themselves (see above).
 - The first version's two PDF builds of its TeX source were not opened; its TeX source was read.
 - Timing on any machine but this one.
+- macOS in continuous integration. Every push is run by hand on macOS (Python 3.9.6) first: the three commands of the front page must all exit 0 or nothing is committed. The hosted checks run on Linux only, on two Python versions; the hosted macOS jobs were dropped after the host twice failed to assign them a machine and marked passing runs failed.

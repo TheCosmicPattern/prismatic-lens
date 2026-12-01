@@ -10,11 +10,14 @@ permissions:
 
 jobs:
   selftest:
-    runs-on: ${{ matrix.os }}
+    # Linux only. The macOS jobs were dropped on 2026-12-01: twice that day the host
+    # never assigned them a machine and cancelled them after fifteen minutes, which
+    # marked a run failed whose Linux jobs had passed. The code is standard-library
+    # Python; it is run on macOS by hand before every push (see CHECKED.md).
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         python: ["3.12", "3.x"]
     steps:
       - uses: actions/checkout@v4
