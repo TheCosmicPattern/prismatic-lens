@@ -1,0 +1,11 @@
+repetend-prism
+Copyright 2026 TheCosmicPattern
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This repository contains no data from the On-Line Encyclopedia of Integer
+Sequences. The `scan` command reads a copy of the OEIS term and name dumps
+that the user obtains from oeis.org and supplies by path. That data is
+governed by the OEIS End-User License (https://oeis.org/LICENSE) and is not
+redistributed here. A-numbers and sequence names are cited in the
+documentation to identify catalogued sequences.

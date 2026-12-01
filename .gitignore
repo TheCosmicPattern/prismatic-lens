@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+# OEIS data is never tracked here. See NOTICE.
+stripped.gz
+names.gz
+stripped
+names

@@ -1,0 +1,35 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Every statement, each with a case it must fail on
+        run: python3 -I prism.py selftest
+      - name: The front page's first example
+        run: python3 -I prism.py scene 10 7
+      - name: The front page's comparison
+        run: python3 -I prism.py diverge half-turn no-fourth-root --base 5
+      - name: No catalogue data is tracked
+        run: |
+          set -e
+          bad=$(git ls-files | grep -E '(stripped|names)(\.gz)?$' || true)
+          if [ -n "$bad" ]; then echo "OEIS data must not be tracked: $bad"; exit 1; fi
+          echo "clean"

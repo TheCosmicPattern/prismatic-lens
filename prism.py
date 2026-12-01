@@ -20,6 +20,8 @@ sequence in that dump does.
 
     python3 prism.py scene 10 7
     python3 prism.py scan --oeis /path/to/stripped.gz [--names /path/to/names.gz]
+    python3 prism.py diverge half-turn no-fourth-root --base 5
+    python3 prism.py rules
     python3 prism.py selftest
 
 Standard library only. The OEIS data is not included and must not be: it is
@@ -54,6 +56,51 @@ def factor(n: int) -> dict[int, int]:
     if n > 1:
         out[n] = out.get(n, 0) + 1
     return out
+
+
+_WITNESSES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41)
+_PROVEN_BELOW = 3_317_044_064_679_887_385_961_981
+
+
+def is_prime(n: int) -> bool:
+    """Miller-Rabin with the first thirteen primes as witnesses. That is a
+    proof of primality for n below 3.3 * 10^24 and a strong test above it."""
+    if n < 2:
+        return False
+    for q in _WITNESSES:
+        if n % q == 0:
+            return n == q
+    d, s = n - 1, 0
+    while d % 2 == 0:
+        d, s = d // 2, s + 1
+    for a in _WITNESSES:
+        x = pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(s - 1):
+            x = x * x % n
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def factor_bounded(n: int, limit: int = 200_000) -> tuple[dict[int, int], int]:
+    """(prime factors found, what is left). Divides out every prime up to
+    `limit`; what is left is 1, or a prime (then it is added to the factors),
+    or a composite with no factor up to `limit`, returned unfactored."""
+    out: dict[int, int] = {}
+    q = 2
+    while q <= limit and q * q <= n:
+        while n % q == 0:
+            out[q] = out.get(q, 0) + 1
+            n //= q
+        q += 1 if q == 2 else 2
+    if n > 1 and (q * q > n or is_prime(n)):
+        out[n] = out.get(n, 0) + 1
+        n = 1
+    return out, n
 
 
 def divisors(n: int) -> list[int]:
@@ -137,7 +184,12 @@ def show_scene(s: dict) -> str:
          f"  orbit       {' '.join(map(str, s['orbit']))}   (remainders the digits are read from)",
          f"  spectrum    {b}^{m} - 1 = " + " * ".join(f"Phi_{d}" for d, _ in s["spectrum"])]
     for d, v in s["spectrum"]:
-        f = " * ".join(f"{p}^{e}" if e > 1 else str(p) for p, e in sorted(factor(v).items())) or "1"
+        fs, left = factor_bounded(v)
+        f = " * ".join(f"{p}^{e}" if e > 1 else str(p) for p, e in sorted(fs.items())) or "1"
+        if left > 1:
+            f = (f + " * " if fs else "") + f"[{left}: composite, no factor below 200000]"
+        elif any(q >= _PROVEN_BELOW for q in fs):
+            f += "   (largest factor passed a strong test, not a proof)"
         mark = "   <- carries the modulus" if d in s["carries_modulus"] else ""
         L.append(f"              Phi_{d}({b}) = {v} = {f}{mark}")
     L.append(f"              product equals {b}^{m} - 1: {s['spectrum_product_is_whole']}")
@@ -171,18 +223,42 @@ def _primes_coprime(b: int, count: int) -> list[int]:
     return out
 
 
+PRIME_CAP = 60_000
+
+
+def _take(b: int, k: int, keep) -> list[int]:
+    """The first k primes not dividing b that satisfy `keep`, looking no
+    further than PRIME_CAP. Fewer than k means there were no more below it."""
+    out, n = [], 2
+    while len(out) < k and n < PRIME_CAP:
+        if b % n and is_prime(n) and keep(n):
+            out.append(n)
+        n += 1
+    return out
+
+
+def has_fourth_root(b: int, q: int) -> bool:
+    """Whether x^4 = b has a solution modulo the prime q, q not dividing b.
+    The units modulo q are cyclic, so b is a fourth power exactly when
+    b^((q-1)/gcd(4, q-1)) is 1."""
+    return pow(b, (q - 1) // gcd(4, q - 1), q) == 1
+
+
 RULES = {
     "period":       ("a(n) = order of b modulo n, or 0 when b and n share a factor, n = 1, 2, 3, ...",
                      lambda b, k: [0 if n == 1 else order(b, n) for n in range(1, k + 1)]),
     "cyclotomic":   ("a(d) = Phi_d(b), d = 1, 2, 3, ...",
                      lambda b, k: [cyclotomic(d, b) for d in range(1, k + 1)]),
     "full-period":  ("primes p whose expansion 1/p in base b has the longest possible period, p - 1",
-                     lambda b, k: [p for p in _primes_coprime(b, 12 * k) if order(b, p) == p - 1][:k]),
+                     lambda b, k: _take(b, k, lambda q: order(b, q) == q - 1)),
     "half-turn":    ("primes p for which -1 is a power of b modulo p (complementary halves)",
-                     lambda b, k: [p for p in _primes_coprime(b, 12 * k)
-                                   if p > 2 and order(b, p) % 2 == 0][:k]),
+                     lambda b, k: _take(b, k, lambda q: q > 2 and order(b, q) % 2 == 0)),
     "odd-period":   ("primes p whose expansion 1/p in base b has odd period (no complementary halves)",
-                     lambda b, k: [p for p in _primes_coprime(b, 40 * k) if order(b, p) % 2 == 1][:k]),
+                     lambda b, k: _take(b, k, lambda q: order(b, q) % 2 == 1)),
+    "no-fourth-root": ("odd primes p, not dividing b, for which x^4 = b has no solution modulo p",
+                     lambda b, k: _take(b, k, lambda q: q > 2 and not has_fourth_root(b, q))),
+    "fourth-root":  ("primes p, not dividing b, for which x^4 = b has a solution modulo p",
+                     lambda b, k: _take(b, k, lambda q: has_fourth_root(b, q))),
     "carrier":      ("a(n) = number of divisors d of the period of 1/n whose Phi_d(b) shares a factor with n, n coprime to b",
                      lambda b, k: [len(scene(b, n)["carries_modulus"]) for n in _coprime_from(b, k)]),
 }
@@ -195,6 +271,18 @@ def generate(rule: str, b: int, k: int) -> list[int]:
 # --------------------------------------------------------------------------- #
 # the local catalogue
 # --------------------------------------------------------------------------- #
+
+def diverge(rule_a: str, rule_b: str, b: int, k: int = 400) -> dict:
+    """Generate k terms of each rule in base b and find where they first
+    differ. This needs no catalogue: both sides are computed here. It is how a
+    look-alike is told from the real thing when a catalogue lists too few
+    terms to show the difference."""
+    xs, ys = generate(rule_a, b, k), generate(rule_b, b, k)
+    n = min(len(xs), len(ys))
+    at = next((i for i in range(n) if xs[i] != ys[i]), None)
+    return {"compared": n, "first_difference": None if at is None else at + 1,
+            "a": None if at is None else xs[at], "b": None if at is None else ys[at]}
+
 
 def load_terms(path: str) -> list[tuple[str, str]]:
     """[(A-number, ',t1,t2,...,')] from a stripped.gz the user supplies."""
@@ -320,6 +408,31 @@ def selftest() -> int:
     expect("lookup finds a run inside a row", lookup([6, 1, 2, 6], cat) == ["A900001"])
     expect("twin: a run that only shares a prefix with a longer number is not found",
            lookup([1, 2, 6], cat) == ["A900001"])
+    expect("primality: 2^61 - 1 is prime; 561, 2^67 - 1 and 3215031751 are not",
+           is_prime(2 ** 61 - 1) and not is_prime(561) and not is_prime(2 ** 67 - 1)
+           and not is_prime(3215031751))
+    fs, left = factor_bounded(10 ** 32 - 10 ** 16 + 1)
+    whole = left
+    for q, e in fs.items():
+        whole *= q ** e
+    expect("a 32-digit cyclotomic value is handled without hanging, and what is reported multiplies back to it",
+           whole == 10 ** 32 - 10 ** 16 + 1 and all(is_prime(q) for q in fs))
+    expect("twin: a product of two primes above the trial limit is returned as an unfactored composite",
+           factor_bounded(1000003 * 1000033) == ({}, 1000003 * 1000033))
+    expect("x^4 = b solvable by the power test agrees with trying every x, for b up to 12 and primes below 200",
+           all(has_fourth_root(b, q) == any(pow(x, 4, q) == b % q for x in range(1, q))
+               for b in range(2, 13) for q in range(3, 200) if is_prime(q) and b % q))
+    found = {b: diverge("half-turn", "no-fourth-root", b, 120) for b in (5, 6, 7, 12)}
+    expect("'even order' and 'no fourth root' part at term 54 (449) in base 5, 16 (97) in base 6, "
+           "18 (113) in base 7, 28 (193) in base 12",
+           [(found[b]["first_difference"], found[b]["a"]) for b in (5, 6, 7, 12)]
+           == [(54, 449), (16, 97), (18, 113), (28, 193)])
+    expect("and at each of those primes the order is even while a fourth root exists",
+           all(order(b, q) % 2 == 0 and has_fourth_root(b, q) for b, q in ((5, 449), (6, 97), (7, 113), (12, 193))))
+    expect("twin: a rule compared with itself never differs",
+           diverge("half-turn", "half-turn", 10, 60)["first_difference"] is None)
+    expect("twin: a base that is a square has no full-period primes, and the rule says so by returning none",
+           generate("full-period", 4, 5) == [] and generate("full-period", 10, 3) == [7, 17, 19])
     cat2 = [("A900010", "," + ",".join(str(x) for x in range(3, 60, 2)) + ","),
             ("A900011", ",3,5,7,9,11,13,15,17,19,21,23,99,"),
             ("A900012", ",1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,")]
@@ -364,11 +477,30 @@ def main(argv=None) -> int:
     sn.add_argument("--bases", default="2,3,5,6,7,10,12", help="comma-separated bases")
     sn.add_argument("--terms", type=int, default=45, help="how many terms to generate")
     sn.add_argument("--probe", type=int, default=10, help="length of the run searched for")
+    dv = sub.add_parser("diverge", help="where two rules first disagree, in one base")
+    dv.add_argument("rule_a", choices=sorted(RULES))
+    dv.add_argument("rule_b", choices=sorted(RULES))
+    dv.add_argument("--base", type=int, default=10)
+    dv.add_argument("--terms", type=int, default=400)
+    sub.add_parser("rules", help="list the rules")
     sub.add_parser("selftest", help="every statement with a case it fails on")
     a = ap.parse_args(argv)
 
     if a.cmd == "selftest":
         return selftest()
+    if a.cmd == "rules":
+        for name, (definition, _) in RULES.items():
+            print(f"{name:<15} {definition}")
+        return 0
+    if a.cmd == "diverge":
+        d = diverge(a.rule_a, a.rule_b, a.base, a.terms)
+        if d["first_difference"] is None:
+            print(f"base {a.base}: '{a.rule_a}' and '{a.rule_b}' agree on all {d['compared']} terms compared. "
+                  f"That is not a proof that they are the same.")
+        else:
+            print(f"base {a.base}: '{a.rule_a}' and '{a.rule_b}' agree for {d['first_difference'] - 1} terms "
+                  f"and first differ at term {d['first_difference']}: {d['a']} against {d['b']}.")
+        return 0
     if a.cmd == "scene":
         try:
             print(show_scene(scene(a.base, a.modulus)))
@@ -385,7 +517,7 @@ def main(argv=None) -> int:
         for b in [int(x) for x in a.bases.split(",")]:
             terms = generate(rule, b, a.terms)
             hits = confront(terms, catalogue, a.probe)
-            v = verdict(hits)
+            v = verdict(hits) if len(terms) >= a.probe else "TOO_FEW_TERMS"
             tally[v] = tally.get(v, 0) + 1
             print(f"  base {b:>2}  {v:<12} {', '.join(map(str, terms[:14]))}, ...")
             if v in ("AGREES", "AGREES_BRIEFLY"):
@@ -400,6 +532,9 @@ def main(argv=None) -> int:
             elif v == "AMBIGUOUS":
                 print(f"           {len(hits)} sequences contain this run and agree as far as they go: "
                       f"the terms are too plain to identify one")
+            elif v == "TOO_FEW_TERMS":
+                print(f"           the rule gives {len(terms)} term(s) for this base below its search cap: "
+                      f"nothing to look up")
             else:
                 print(f"           no sequence in this dump contains {a.probe} consecutive terms of it, "
                       f"starting from any of its first four")
