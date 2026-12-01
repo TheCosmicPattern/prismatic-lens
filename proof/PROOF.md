@@ -225,6 +225,18 @@ is excluded for the reason the proof shows: at `z = 1` the identity reads
 `(b - 1)` x (sum of remainders) `= n` x (sum of digits), and neither is zero.
 [engine selftest]
 
+**Corollary (base shear).** The remainders of `1/n` depend only on the base
+modulo `n`. So for every `h >= 0` the expansion in base `b + h n` has the same
+remainders, each digit is the old digit plus `h` times its remainder (from
+`(b + h n) r_j = (a_j + h r_j) n + r_(j+1)`, and `a_j + h r_j` is below
+`b + h n`), and the silent channels above 1 are the same. For `1/7`, base 17
+gives `2 7 4 14 9 12 = 1 4 2 8 5 7 + 1 3 2 6 4 5`, and bases 3, 10, 17, 24 are
+all silent in channel 3. The author's Relative Perspectives specification
+states the same two things in its own setting: that periodic sums lose rank
+exactly when a cyclotomic polynomial divides, and that one pass in a sheared
+base `b + m h` changes the readings linearly with no carrying. [engine
+selftest]
+
 For a prime `p` whose expansion has full period, the silent channels are
 exactly the divisors above 1 of `(p - 1)/2`. That they are silent is 3.4. That
 no other channel is silent is equivalent to the classical fact that a certain

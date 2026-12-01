@@ -799,6 +799,19 @@ def selftest() -> int:
            all(silent(scene(b, n)["digits"], d) == silent(scene(b, n)["orbit"], d)
                for b, n in small for d in divisors(order(b, n)) if d > 1)
            and 2 * 1 - 3 - 2 + 2 * 6 - 4 - 5 == 0)
+    sheared = [(b, n, h) for b, n in small if n <= 60 for h in (1, 2)]
+    expect("base shear: in base b + h x n the remainders of 1/n are the same and each digit is the old digit plus "
+           "h times its remainder (for 1/7, base 17 gives 2 7 4 14 9 12 = 1 4 2 8 5 7 + 1 3 2 6 4 5)",
+           all(scene(b + h * n, n)["orbit"] == scene(b, n)["orbit"]
+               and scene(b + h * n, n)["digits"] == [a + h * r for a, r in zip(scene(b, n)["digits"], scene(b, n)["orbit"])]
+               for b, n, h in sheared)
+           and scene(17, 7)["digits"] == [2, 7, 4, 14, 9, 12])
+    expect("so the silent channels of 1/n depend only on the base modulo n: bases 3, 10, 17 and 24 are all silent in "
+           "channel 3 for 1/7",
+           all(_silent_set(b + h * n, n) == _silent_set(b, n) for b, n, h in sheared)
+           and all(_silent_set(b, 7) == [3] for b in (3, 10, 17, 24)))
+    expect("twin: a base that leaves a different remainder walks differently: 1/7 in base 2 has period 3 and no silent channel",
+           scene(2, 7)["period"] == 3 and _silent_set(2, 7) == [])
     expect("twin: channel 1 is the exception, as the proof says it must be: neither is ever silent there, and the two "
            "sums differ (27 for the digits of 1/7, 21 for its remainders)",
            sum(scene(10, 7)["digits"]) == 27 and sum(scene(10, 7)["orbit"]) == 21)

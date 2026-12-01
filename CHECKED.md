@@ -38,6 +38,7 @@ Checked on `2026-12-01`, Python 3.9.6, against the OEIS export dated 17 October 
 | :--- | :--- | :--- |
 | The fast test for silence agrees with computing the channel at every position | `python3 prism.py selftest` | Compared there for every base up to 12 and every coprime modulus up to 150. |
 | The digits and the remainders have the same silent channels | the same | The identity `(b − 1/z) R(z) = n A(z)` was derived by hand from the division step and checked at `z = 1` for 1/7: `9 × 21 = 189 = 7 × 27`. Channel 3 of the remainders: `2·1 − 3 − 2 + 2·6 − 4 − 5 = 0`. Compared by the program for every base up to 12 and coprime modulus up to 150. |
+| Base shear | the same | `1/7` in base 17 by long division: `17 = 2×7+3`, `51 = 7×7+2`, `34 = 4×7+6`, `102 = 14×7+4`, `68 = 9×7+5`, `85 = 12×7+1`: digits `2 7 4 14 9 12`, remainders `1 3 2 6 4 5`. Channel 3: `2·2 − 7 − 4 + 2·14 − 9 − 12 = 0`. |
 | The signature rule agrees with the trace of the channel | the same | Six cycle types. For `3, 6, 6`: fixed points of the powers are `15, 0, 0, 3, 0, 0`; channel 1 trace `18/6 = 3`; channel 3 trace `(2·15 + 2·3)/6 = 6`. |
 | A long period does not hang | `python3 prism.py scene 10 97` | Returns at once; a 32-digit cyclotomic value is reported with an unfactored composite part, which is what the program can honestly say. |
 | Primality is proved below 3.3 × 10^24 | `python3 prism.py selftest` | The bound is the published one for the first thirteen primes as Miller–Rabin witnesses. The self-test includes 561, 3215031751, `2^61 − 1` and `2^67 − 1`. |
