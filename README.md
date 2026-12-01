@@ -75,18 +75,20 @@ Each rule is one sentence and one function. Nothing is fitted to a target.
 
 ```bash
 python3 prism.py rules
-python3 prism.py scan --oeis stripped.gz --names names.gz --entries path/to/oeisdata
+python3 prism.py scan --oeis stripped.gz --names names.gz --fetch ~/.cache/prismatic-lens
+python3 prism.py residual half-turn no-fourth-root --base 2 --oeis stripped.gz
+python3 prism.py where --oeis stripped.gz
 ```
 
-`--entries` is optional. It points at a copy of the OEIS data repository, and each candidate is then compared against its long term list (its b-file, often thousands of terms) and not only the few dozen terms the term file lists.
+The term file lists a few dozen terms of each sequence. The OEIS serves a long list (a b-file, often a thousand terms or more) for every sequence. `--fetch` gets one, from oeis.org, only for a candidate whose listed terms ran out while it was still matching, and keeps it in the folder you name; `--entries` reads them from a local copy of the OEIS data repository instead. One request per sequence, ever, a second apart, and nothing is sent but the A-number.
 
-Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), nineteen rules in bases 2, 3, 5, 6, 7, 10 and 12, 150 terms each, gave 133 sequences:
+Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), with 65 long lists fetched on 1 December 2026, nineteen rules in bases 2, 3, 5, 6, 7, 10 and 12, 150 terms each, gave 133 sequences:
 
 | verdict | count | what it means |
 | :--- | ---: | :--- |
-| `AGREES` | 50 | a catalogued sequence lines up with ours and matches every term that could be compared, twenty or more, and the match says enough to mean something |
-| `ABSENT` | 80 | no catalogued sequence is found to be this one. Every one that lines up with ours from its start goes on to differ; the nearest is named, with the term where it parts |
-| `TIED` | 2 | one catalogued sequence matches two of our rules, which part from each other beyond where its listed terms end. Its terms cannot say which it is |
+| `AGREES` | 51 | a catalogued sequence lines up with ours and matches every term that could be compared, twenty or more, and the match says enough to mean something |
+| `ABSENT` | 81 | no catalogued sequence is found to be this one. Every one that lines up with ours from its start goes on to differ; the nearest is named, with the term where it parts |
+| `TIED` | 0 | one catalogued sequence matches two of our rules, which part from each other beyond where its terms end. Its terms cannot say which it is. There were 2 before the long lists were fetched |
 | `CONSTANT` | 1 | every term is the same value: the rule says nothing in that base |
 | `UNDECIDED` | 0 | a catalogued sequence lines up and matches, but on fewer than twenty terms because its own terms run out |
 
@@ -99,13 +101,24 @@ The first pass of this scan searched for a run of ten terms and compared against
 | 8 agree on too few terms | In every case the match was our opening run turning up at the **tail** of an unrelated sequence's listed terms, after terms ours has no counterpart for, where its terms then ran out. None lines up with ours from its start and survives. All eight are absent. | **Lining up.** A catalogued sequence that is the rule starts within three terms of where ours starts. A run found only deep inside one is not that sequence from its start. |
 | 17 nearest differs | All absent. Four are true look-alikes, catalogued sequences with a neighbouring definition: `half-turn` in bases 6, 7, 12 against "no fourth root" (A040108, A040113, A040125; they part at terms 16, 18, 28) and `odd-period` in base 12 against "a fourth root exists" (A040124; term 15). Two were the rule's own convention: the catalogue lists the order of `b` modulo `n` over coprime `n` only. The other eleven shared ten to seventeen small values with unrelated sequences. | **Weighing.** Agreement counts by what it says: each matched term is weighed by how common its value is among our own terms. Twenty 1s and 2s say little; twenty distinct primes say a great deal. And a sibling rule, `period-coprime`, which meets the catalogue's entries in bases 2, 3, 5, 6, 7 and 10 (A002326, A053446, A050977, A053449, A053450, A002329) and finds none for base 12. |
 | 1 too plain to identify | `excluded-digits` in base 2 is zero for every `n`: a binary expansion of `1/n`, `n ≥ 3`, starts with a 0 and is not all zeros, so both digits occur. | **Constant.** A rule whose terms are all one value is reported as saying nothing. |
-| (46 agree) | One was false. `half-turn` in base 5 "agreed" with A040106 on all 47 of its listed terms. So did `no-fourth-root`. The two rules part at term 54. | **Ties.** When one catalogued sequence matches two rules whose own lists differ, the scan says so and gives the term where they part. Here the entry's definition settles it: A040106 is "primes p such that x^4 = 5 has no solution mod p", so it is `no-fourth-root`, and `half-turn` in base 5 is absent with that look-alike. |
+| (46 agree) | One was false. `half-turn` in base 5 "agreed" with A040106 on all 47 of its listed terms. So did `no-fourth-root`. The two rules part at term 54. | **Ties.** When one catalogued sequence matches two rules whose own lists differ, the scan says so and gives the term where they part. Its long list settles it: against A040106's 1,000 terms `no-fourth-root` agrees on all 150 compared and `half-turn` parts at term 54 (449 against 457). Its definition says the same: "primes p such that x^4 = 5 has no solution mod p". |
 
-The counts above are from the June copy because that is the one at hand; the first pass, and the names quoted, are from the export of 17 October 2026 (400,379 sequences). A rerun against that export with its long term lists is owed and is recorded in [`CHECKED.md`](CHECKED.md).
+Of the agreements shown, 53 now rest on a long list and 11 on listed terms. The long lists exposed no further false agreement: the only verdicts they changed are the tied pair. The term file is the June copy because that is the one at hand; the first pass, and the names quoted, are from the export of 17 October 2026 (400,379 sequences), which is on a drive not attached when this ran.
 
-The 50 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).
+### Where the scan used to discard, and what stands there now
 
-The 80 absent pairs are 68 different lists of terms (two pairs of rules provably or demonstrably give the same list). Those that come from the channels:
+A search throws things away at particular places. Each of these was one, and each now holds something: a free resource that already existed, or a piece of the author's own mathematics of addressing by content, used where it is the simpler tool.
+
+| the scan used to | what stands there now |
+| :--- | :--- |
+| give up when a candidate's listed terms ran out | its long list, fetched for that candidate alone (`--fetch`). The OEIS already serves one for every sequence |
+| stop at "the nearest sequence differs" | the **residual**: each side's terms the other lacks, kept as a sequence and looked up (`residual`). For `half-turn` against `no-fourth-root` it is one-sided in every base, which is a theorem ([`proof/PROOF.md`](proof/PROOF.md) §4a), and what is left over, the primes where the order is even although a fourth root exists (base 2: 113, 257, 281, 353, 577, …), is in no catalogued sequence of this copy |
+| read all 400,000 rows again for every run it tried, and try only our first four positions | an **index addressed by content** (`where`): each window of terms computes its own address through a fingerprint that composes, `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)`, and the index is laid out in two passes in which counts become offsets, with no stored pointers. Every position of all 133 sequences was looked up in about a minute. Finding: no catalogued sequence begins inside one of ours beyond its first four terms |
+| look up a rule whose terms are all one value | nothing: it is reported as constant and not looked up. (Looking it up had cost 432 needless requests in the first fetching run; that is fixed) |
+
+The 51 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).
+
+The 81 absent pairs are 69 different lists of terms (two pairs of rules provably or demonstrably give the same list). Those that come from the channels:
 
 | rule | base 10 begins | what it is |
 | :--- | :--- | :--- |

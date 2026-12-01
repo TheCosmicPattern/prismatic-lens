@@ -311,6 +311,23 @@ seven bases [11d], and it is why channel 2 of `1/7` is 11: the factor
 `Phi_2(10) = 11` of 142857, times `h(-7) = 1`. For `1/23` the same channel
 sounds `33 = 11 x 3`.
 
+## 4a. A relation the scan surfaced
+
+**No fourth root forces even order.** Let `p` be an odd prime not dividing
+`b`. If `x^4 = b` has no solution modulo `p`, then the order of `b` modulo `p`
+is even.
+*Proof.* Suppose the order `m` is odd. Then `b = b^(m+1) = (b^((m+1)/2))^2`,
+so `b` is the square of `c = b^((m+1)/2)`. The order of `c` divides `m`, so it
+is odd too, and the same step makes `c` a square. So `b` is a fourth power. ∎
+So the catalogued lists "primes p such that x^4 = b has no solution" sit
+inside the lists "primes for which the order of b is even", and never the
+other way. What is left over is a sequence of its own: the primes for which
+the order of `b` is even although `b` has a fourth root. In base 2 it begins
+`113, 257, 281, 353, 577, 593, 617`; in base 10, `241, 641, 769, 809, 1009`.
+`python3 prism.py residual half-turn no-fourth-root --base 2` prints it. This
+is where the scan used to stop at "the nearest sequence differs". [engine
+selftest]
+
 ## 5. What is counted, not proved
 
 The action-side table (`action_side.py`) is an exhaustive count over a finite

@@ -652,14 +652,137 @@ def long_terms(entries: str, a: str) -> list[int] | None:
     sequence has no such file there. The term dump lists a few dozen terms of
     each sequence; a b-file can hold thousands."""
     path = os.path.join(entries, "files", a[:4], "b" + a[1:] + ".txt")
-    if not os.path.isfile(path):
-        return None
+    return _read_bfile(path) if os.path.isfile(path) else None
+
+
+def _read_bfile(path: str) -> list[int]:
     out = []
     with open(path, "rt", encoding="utf-8", errors="replace") as fh:
         for line in fh:
             parts = line.split()
             if len(parts) >= 2 and not parts[0].startswith("#") and parts[1].lstrip("-").isdigit():
                 out.append(int(parts[1]))
+    return out
+
+
+def fetched_terms(a: str, cache: str, pause: float = 1.0) -> list[int] | None:
+    """The long term list of one catalogued sequence, fetched from oeis.org
+    (https://oeis.org/Axxxxxx/bxxxxxx.txt; the site serves one for every
+    sequence) and kept in `cache`, a folder outside this repository. One
+    request per sequence, ever; a pause after each. Nothing is sent but the
+    A-number. Returns None if the site cannot be reached."""
+    import time
+    import urllib.request
+    path = os.path.join(cache, "b" + a[1:] + ".txt")
+    if not os.path.isfile(path):
+        try:
+            req = urllib.request.Request(f"https://oeis.org/{a}/b{a[1:]}.txt",
+                                         headers={"User-Agent": "prismatic-lens sequence comparison"})
+            with urllib.request.urlopen(req, timeout=30) as reply:
+                data = reply.read()
+        except OSError:
+            return None
+        os.makedirs(cache, exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        time.sleep(pause)
+    return _read_bfile(path)
+
+
+def residual(xs: list[int], ys: list[int]) -> tuple[list[int], list[int]]:
+    """What is left when two increasing lists are laid over each other: the
+    terms of the first that the second lacks, and the reverse, both taken only
+    up to where both lists reach. Where a rule and its look-alike part, this is
+    the part: it is a sequence in its own right and is kept, not dropped."""
+    top = min(xs[-1], ys[-1]) if xs and ys else 0
+    sx, sy = set(xs), set(ys)
+    return ([t for t in xs if t <= top and t not in sy], [t for t in ys if t <= top and t not in sx])
+
+
+_M61 = (1 << 61) - 1
+
+
+def _turn(x: int, k: int) -> int:
+    k %= 61
+    return ((x << k) | (x >> (61 - k))) & _M61 if k else x
+
+
+def fingerprint(terms: list[int], step: int = 7) -> int:
+    """A 61-bit fingerprint of a run of terms that composes: the fingerprint
+    of two runs joined is computed from the two fingerprints and the length
+    of the second, without reading either run again,
+
+        F(a + b) = turn(F(a), step x len(b)) XOR F(b).
+
+    So sliding a window by one term costs two turns and two XORs, whatever
+    the window's length. It is not a cryptographic hash; whatever it points
+    at is compared term by term before it counts."""
+    f = 0
+    for t in terms:
+        f = _turn(f, step) ^ (t % _M61)
+    return f
+
+
+def build_index(catalogue: list[tuple[str, str]], probe: int = 10, starts: int = 4, bits: int = 20) -> dict:
+    """Every catalogued sequence's windows of `probe` terms beginning at its
+    first `starts` positions, laid out so that a run of terms computes its own
+    address. Two passes and no stored pointers: the first pass counts how many
+    windows fall at each address, the counts summed are the offsets, and the
+    second pass places each window's (sequence, start) at its offset. Looking
+    a run up is then one address computation and one short slice, where the
+    plain search reads all 400,000 rows for every run it tries."""
+    from array import array
+    size, mask = 1 << bits, (1 << bits) - 1
+    keys = array("I")
+    for _, row in catalogue:
+        head = row.strip(",").split(",", probe + starts)[:probe + starts - 1]
+        vals = [int(x) for x in head if x.lstrip("-").isdigit()]
+        for s in range(starts):
+            keys.append(fingerprint(vals[s:s + probe]) & mask if len(vals) >= s + probe else size)
+    count = array("I", bytes(4 * (size + 2)))
+    for k in keys:
+        count[k + 1] += 1
+    for k in range(1, size + 2):                      # counts become offsets
+        count[k] += count[k - 1]
+    place = array("I", count)
+    entries = array("I", bytes(4 * len(keys)))
+    for e, k in enumerate(keys):
+        entries[place[k]] = e
+        place[k] += 1
+    return {"offsets": count, "entries": entries, "probe": probe, "starts": starts, "mask": mask}
+
+
+def index_lookup(index: dict, catalogue: list[tuple[str, str]], run: list[int], key: int | None = None):
+    """(row number, start) of every indexed window equal to `run`, verified term by term."""
+    k = (fingerprint(run) if key is None else key) & index["mask"]
+    out = []
+    for e in index["entries"][index["offsets"][k]:index["offsets"][k + 1]]:
+        r, s = divmod(e, index["starts"])
+        head = catalogue[r][1].strip(",").split(",", s + len(run) + 1)[s:s + len(run)]
+        if [int(x) for x in head if x.lstrip("-").isdigit()] == run:
+            out.append((r, s))
+    return out
+
+
+def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict, enough: int = 20) -> list[dict]:
+    """Every position of OUR sequence at which some catalogued sequence
+    begins, and then matches ours to the end of its listed terms, `enough`
+    terms or more that say something. The plain search tries our first four
+    positions only; this tries them all, the window's fingerprint rolling
+    forward one term at a time. A hit at position j > 4 is a catalogued
+    sequence that is ours with its first j - 1 terms left off."""
+    probe, out = index["probe"], []
+    if len(terms) < probe:
+        return out
+    f = fingerprint(terms[:probe])
+    for j in range(len(terms) - probe + 1):
+        if j:
+            f = _turn(f ^ _turn(terms[j - 1] % _M61, 7 * (probe - 1)), 7) ^ (terms[j + probe - 1] % _M61)
+        for r, s in index_lookup(index, catalogue, terms[j:j + probe], f):
+            theirs = [int(x) for x in catalogue[r][1].strip(",").split(",") if x.lstrip("-").isdigit()][s:]
+            n = min(len(theirs), len(terms) - j)
+            if n >= enough and theirs[:n] == terms[j:j + n] and not says_little(terms, j, n):
+                out.append({"a": catalogue[r][0], "ours_from": j + 1, "theirs_from": s + 1, "agree": n})
     return out
 
 
@@ -693,17 +816,25 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
                 continue
             theirs = [int(x) for x in row.strip(",").split(",") if x.lstrip("-").isdigit()]
             source = "listed"
-            longer = extend(a) if extend else None
-            if longer and len(longer) > len(theirs) and any(
-                    longer[i:i + probe] == run for i in range(len(longer) - probe + 1)):
-                theirs, source = longer, "long"
-            at = next(i for i in range(len(theirs) - probe + 1) if theirs[i:i + probe] == run)
-            agree, differs, theirs_at = 0, None, None
-            for j in range(min(len(terms) - skip, len(theirs) - at)):
-                if terms[skip + j] != theirs[at + j]:
-                    differs, theirs_at = skip + j, theirs[at + j]
-                    break
-                agree += 1
+
+            def lay(theirs):
+                at = next(i for i in range(len(theirs) - probe + 1) if theirs[i:i + probe] == run)
+                agree, differs, theirs_at = 0, None, None
+                for j in range(min(len(terms) - skip, len(theirs) - at)):
+                    if terms[skip + j] != theirs[at + j]:
+                        differs, theirs_at = skip + j, theirs[at + j]
+                        break
+                    agree += 1
+                return at, agree, differs, theirs_at
+            at, agree, differs, theirs_at = lay(theirs)
+            # The long list is asked for only where the listed terms ran out while still matching and the
+            # match could count: that is the one place more of their terms can change the verdict.
+            if extend and differs is None and (at <= 3 or agree >= 20) and len(terms) - skip > agree:
+                longer = extend(a)
+                if longer and len(longer) > len(theirs) and any(
+                        longer[i:i + probe] == run for i in range(len(longer) - probe + 1)):
+                    theirs, source = longer, "long"
+                    at, agree, differs, theirs_at = lay(theirs)
             out[a] = {"a": a, "skip": skip, "at": at, "agree": agree, "differs_at": differs, "theirs_at": theirs_at,
                       "overlap": min(len(terms) - skip, len(theirs) - at), "source": source}
     return sorted(out.values(), key=lambda h: (h["differs_at"] is not None, -h["agree"]))
@@ -1106,6 +1237,50 @@ def selftest() -> int:
     mark_ties(same_list)
     expect("twin: two rules that give the same list are not a tie: both AGREE",
            verdict(same_list["x"][1], terms=rule_x) == "AGREES" == verdict(same_list["z"][1], terms=rule_x))
+    asked = []
+
+    def watched(anum):
+        asked.append(anum)
+        return longer.get(anum)
+    deep_cat = [("A900041", "," + ",".join(["4", "6", "8", "9", "10", "12"] + [str(q) for q in primes_150[:12]]) + ","),
+                ("A900042", "," + ",".join(str(q if i < 14 else q + 1) for i, q in enumerate(primes_150[:30])) + ",")]
+    confront(rule_x, listed + deep_cat, extend=watched)
+    expect("the long list is asked for only where the listed terms ran out while still matching and lined up: "
+           "once, for the one candidate at that null, and not for a tail match or for one that already differs",
+           asked == ["A900040"])
+    run_a, run_b = primes_150[:17], primes_150[17:40]
+    expect("fingerprints compose: F(a + b) = turn(F(a), 7 x len(b)) XOR F(b), at every split of forty primes",
+           all(fingerprint(primes_150[:40]) == _turn(fingerprint(primes_150[:c]), 7 * (40 - c)) ^ fingerprint(primes_150[c:40])
+               for c in range(41)) and fingerprint(run_a + run_b) != fingerprint(run_b + run_a))
+    cat3 = listed + deep_cat + [("A900043", "," + ",".join(map(str, primes_150[30:70])) + ","),
+                                ("A900044", "," + ",".join(map(str, primes_150[2:20])) + ",")]
+    idx = build_index(cat3, bits=8)
+    by_scan = sorted((r, s) for r, (_, row) in enumerate(cat3) for s in range(4)
+                     if [int(x) for x in row.strip(",").split(",")][s:s + 10] == rule_x[:10])
+    expect("the two-pass index returns exactly the windows a plain scan of every start finds, for a run it holds; "
+           "and for a run only deep inside a row, which it does not index, nothing",
+           sorted(index_lookup(idx, cat3, rule_x[:10])) == by_scan == [(0, 0), (2, 0)]
+           and index_lookup(idx, cat3, primes_150[8:18]) == []
+           and sum(idx["offsets"][-1:]) == len(idx["entries"]))
+    seen = where(rule_x, cat3, idx)
+    expect("looking up every position of ours finds the catalogued sequence that begins at our 31st term, "
+           "which the first four positions could never show; the rolling fingerprint equals the direct one",
+           {"a": "A900043", "ours_from": 31, "theirs_from": 1, "agree": 40} in seen
+           and any(h["a"] == "A900040" and h["ours_from"] == 1 for h in seen)
+           and all(h["a"] != "A900044" for h in seen))
+    only_x, only_y = residual([3, 5, 11, 13, 17, 19, 29], [3, 5, 7, 11, 13, 19, 23, 31])
+    expect("the residual of two lists is each side's terms the other lacks, up to where both reach: "
+           "17 and 29 on one side, 7 and 23 on the other (31 lies beyond the first list)",
+           (only_x, only_y) == ([17, 29], [7, 23]))
+    ra, rb = residual(generate("half-turn", 2, 120), generate("no-fourth-root", 2, 120))
+    expect("where 'half-turn' and 'no-fourth-root' part in base 2, what is left is a sequence: the primes for which "
+           "the order of 2 is even although 2 has a fourth root, beginning 113, 257, 281; and nothing the other way",
+           ra[:3] == [113, 257, 281] and rb == []
+           and all(order(2, q) % 2 == 0 and has_fourth_root(2, q) for q in ra))
+    expect("and it is one-sided in every base tried, as proved: a prime with no fourth root of the base always has "
+           "even order; the reverse fails, and where it fails is the residual",
+           all(residual(generate("half-turn", b, 80), generate("no-fourth-root", b, 80))[1] == [] for b in seven)
+           and all(residual(generate("half-turn", b, 200), generate("no-fourth-root", b, 200))[0] for b in (2, 3, 5, 10)))
     expect("the period over coprime moduli only: in base 10 it begins 1, 6, 1, 2, 6, 16, 18 (n = 3, 7, 9, 11, 13, 17, 19)",
            generate("period-coprime", 10, 7) == [1, 6, 1, 2, 6, 16, 18])
     expect("a rule whose terms are all one value is CONSTANT whatever the catalogue holds: it says nothing there",
@@ -1148,8 +1323,20 @@ def main(argv=None) -> int:
     sn.add_argument("--bases", default="2,3,5,6,7,10,12", help="comma-separated bases")
     sn.add_argument("--entries", help="path to your copy of the OEIS data repository (the folder holding "
                                       "seq/ and files/); candidates are then compared against their long term lists")
+    sn.add_argument("--fetch", metavar="CACHE", help="a folder outside this repository; where a candidate's listed "
+                    "terms run out while still matching, its long term list is fetched from oeis.org into it")
     sn.add_argument("--terms", type=int, default=None,
-                    help="how many terms to generate (default 150 with --entries, 45 without)")
+                    help="how many terms to generate (default 150 with --entries or --fetch, 45 without)")
+    rs = sub.add_parser("residual", help="what is left where two rules part: each side's terms the other lacks")
+    rs.add_argument("rule_a", choices=sorted(RULES))
+    rs.add_argument("rule_b", choices=sorted(RULES))
+    rs.add_argument("--base", type=int, default=10)
+    rs.add_argument("--terms", type=int, default=400)
+    rs.add_argument("--oeis", help="path to your copy of stripped.gz: each residual is then looked up")
+    wh = sub.add_parser("where", help="every position of each rule's sequence at which a catalogued sequence begins")
+    wh.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
+    wh.add_argument("--bases", default="2,3,5,6,7,10,12")
+    wh.add_argument("--terms", type=int, default=150)
     sn.add_argument("--probe", type=int, default=10, help="length of the run searched for")
     sn.add_argument("--enough", type=int, default=20, help="matching terms needed for AGREES")
     dv = sub.add_parser("diverge", help="where two rules first disagree, in one base")
@@ -1176,6 +1363,35 @@ def main(argv=None) -> int:
             print(f"base {a.base}: '{a.rule_a}' and '{a.rule_b}' agree for {d['first_difference'] - 1} terms "
                   f"and first differ at term {d['first_difference']}: {d['a']} against {d['b']}.")
         return 0
+    if a.cmd == "where":
+        catalogue = load_terms(a.oeis)
+        index = build_index(catalogue)
+        print(f"index: {len(index['entries'])} windows of {len(catalogue)} sequences, addressed by content")
+        found = 0
+        for rule in RULES:
+            for b in [int(x) for x in a.bases.split(",")]:
+                terms = generate(rule, b, a.terms)
+                for h in where(terms, catalogue, index):
+                    if h["ours_from"] > 4:              # the first four positions are the scan's own
+                        found += 1
+                        print(f"  {rule}, base {b}: from our term {h['ours_from']} on, it is {h['a']} "
+                              f"(from its term {h['theirs_from']}), on all {h['agree']} terms compared")
+        print(f"{found} catalogued sequence(s) begin inside one of ours, beyond its first four terms")
+        return 0
+    if a.cmd == "residual":
+        xs, ys = generate(a.rule_a, a.base, a.terms), generate(a.rule_b, a.base, a.terms)
+        only_a, only_b = residual(xs, ys)
+        catalogue = load_terms(a.oeis) if a.oeis else None
+        for name, other, left in ((a.rule_a, a.rule_b, only_a), (a.rule_b, a.rule_a, only_b)):
+            print(f"base {a.base}: in '{name}' and not in '{other}', {len(left)} term(s) up to "
+                  f"{min(xs[-1], ys[-1]) if xs and ys else 0}: {', '.join(map(str, left[:24]))}"
+                  + (", ..." if len(left) > 24 else ""))
+            if catalogue is not None and len(left) >= 10:
+                hits = confront(left, catalogue)
+                v = verdict(hits, terms=left)
+                best = [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]
+                print(f"    looked up: {v}" + "".join(f"; {h['a']} agrees on all {h['agree']} terms compared" for h in best))
+        return 0
     if a.cmd == "scene":
         try:
             print(show_scene(scene(a.base, a.modulus)))
@@ -1189,13 +1405,16 @@ def main(argv=None) -> int:
 
     def extend(anum: str):
         if anum not in cache:
-            cache[anum] = long_terms(a.entries, anum)
+            cache[anum] = (long_terms(a.entries, anum) if a.entries else None) \
+                or (fetched_terms(anum, a.fetch) if a.fetch else None)
         return cache[anum]
-    n_terms = a.terms or (150 if a.entries else 45)
+    a.entries = a.entries or (a.fetch and "")          # either source turns long-list comparison on
+    n_terms = a.terms or (150 if (a.entries is not None and (a.entries or a.fetch)) else 45)
     print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}; "
-          + ("each candidate is compared against its long term list where the data repository has one"
-             if a.entries else
-             "no --entries given, so each candidate is compared against its few dozen listed terms only"))
+          + ("where a candidate's listed terms run out while still matching, its long term list is used"
+             + (" (fetched from oeis.org, one request per sequence, kept in " + a.fetch + ")" if a.fetch else "")
+             if (a.entries or a.fetch) else
+             "no --entries or --fetch given, so each candidate is compared against its few dozen listed terms only"))
     print(f"terms generated per rule and base: up to {n_terms}; a verdict of AGREES needs {a.enough} matching terms")
     tally: dict[str, int] = {}
     absent: list[tuple[str, int, list[int]]] = []
@@ -1205,8 +1424,9 @@ def main(argv=None) -> int:
         per = {}
         for rule in RULES:
             terms = generate(rule, b, n_terms)
-            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if a.entries else None)
-                         if len(terms) >= a.probe else [])
+            # A constant list is not looked up at all: its run is in thousands of sequences and says nothing.
+            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if (a.entries or a.fetch) else None)
+                         if len(terms) >= a.probe and len(set(terms)) > 1 else [])
         mark_ties(per, a.enough)
         for rule in RULES:
             results[(rule, b)] = per[rule]
