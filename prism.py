@@ -206,6 +206,108 @@ def prism(values: list[int]) -> dict[int, list[int]]:
     return out
 
 
+def totient(d: int) -> int:
+    out = d
+    for p in factor(d):
+        out -= out // p
+    return out
+
+
+def silent(values: list[int], d: int) -> bool:
+    """Whether channel d of one period of values is zero at every origin.
+
+    Channel d is zero everywhere exactly when the polynomial with these
+    coefficients is divisible by the cyclotomic polynomial Phi_d(x). That is
+    tested without building Phi_d: fold the period onto d positions, then for
+    each prime p dividing d subtract the copy shifted by d/p. What is left is
+    zero exactly when Phi_d divides. Cost: the period, plus d per prime."""
+    s = [0] * d
+    for k, v in enumerate(values):
+        s[k % d] += v
+    for p in factor(d):
+        step = d // p
+        s = [s[(j - step) % d] - s[j] for j in range(d)]
+    return not any(s)
+
+
+def cyclotomic_polynomial(d: int) -> list[int]:
+    """Coefficients of Phi_d(x), highest power first."""
+    num = [1] + [0] * (d - 1) + [-1]                       # x^d - 1
+    for e in divisors(d)[:-1]:
+        num, rem = poly_divmod(num, cyclotomic_polynomial(e))
+        assert not any(rem)
+    return num
+
+
+def poly_divmod(a: list[int], b: list[int]) -> tuple[list[int], list[int]]:
+    """Exact division of integer polynomials (highest power first) by a monic b."""
+    a, q = a[:], []
+    while len(a) >= len(b):
+        c = a[0]
+        q.append(c)
+        for i, v in enumerate(b):
+            a[i] -= c * v
+        a.pop(0)
+    return q or [0], a
+
+
+def written_in_digits(dg: list[int], d: int) -> list[int] | None:
+    """If Phi_d(x) divides the polynomial whose coefficients are the digits,
+    the other factor (highest power first); otherwise None. When it divides,
+    setting x = base shows Phi_d(base) dividing the block with no carrying:
+    142857 = (x^2 + x + 1)(x^3 + 3x^2 - 2x + 7) at x = 10."""
+    q, rem = poly_divmod(dg, cyclotomic_polynomial(d))
+    return None if any(rem) else q
+
+
+def harmonics(b: int, n: int) -> list[dict]:
+    """The two sides of 1/n in base b laid next to each other, one row per
+    divisor d of the period.
+
+      number side   Phi_d(b), a factor of b^period - 1, and whether it holds
+                    a factor of n (then the block has less than all of it)
+      digit side    channel d of the digits at the first position, and whether
+                    the channel is silent (zero at every position)
+
+    A silent channel d > 1 means Phi_d(x) divides the digit polynomial, so
+    Phi_d(b) divides the block and is written in the digits without carrying.
+    A sounding channel means that factor, if the block has it, arrives only
+    through carrying."""
+    s = scene(b, n)
+    m, dg = s["period"], s["digits"]
+    rows = []
+    for d, value in s["spectrum"]:
+        c = channel_coefficients(d, d)
+        rows.append({"d": d, "phi": value, "holds_modulus": gcd(value, n) > 1,
+                     "divides_block": s["repetend"] % value == 0,
+                     "channel": sum(c[k % d] * dg[k] for k in range(m)),
+                     "silent": silent(dg, d)})
+    return rows
+
+
+def cycle_lengths(move: dict) -> list[int]:
+    """Lengths of the cycles of a permutation given as {item: where it goes}."""
+    seen, out = set(), []
+    for x in move:
+        length = 0
+        while x not in seen:
+            seen.add(x)
+            x = move[x]
+            length += 1
+        if length:
+            out.append(length)
+    return sorted(out)
+
+
+def signature(lengths: list[int], m: int) -> dict[int, int]:
+    """How much of a permutation each prism channel holds: for each divisor d
+    of the return length m, the rank of channel d on the items permuted. A
+    cycle of length L carries channel d exactly when d divides L, and then
+    carries totient(d) of it; so the rank is totient(d) times the number of
+    cycles whose length d divides. The ranks sum to the number of items."""
+    return {d: totient(d) * sum(1 for L in lengths if L % d == 0) for d in divisors(m)}
+
+
 def alignments(b: int, n: int) -> dict:
     """One period of 1/n in base b, read as a scene.
 
@@ -287,12 +389,39 @@ def show_scene(s: dict) -> str:
                  + (f"{k} x {b ** width - 1}" if k is not None
                     else f"not a multiple of {b ** width - 1}: these blocks do not align"))
     L.append(f"  steps       {b} x remainder = digit x {n} + next remainder, at every position: {a['steps_recompose']}")
-    for d, vals in prism(s["digits"]).items():
-        shown = " ".join(map(str, vals)) if len(vals) <= 12 else " ".join(map(str, vals[:12])) + " ..."
-        note = "   (silent)" if not any(vals) else ""
-        L.append(f"  prism       channel {d}: {shown}{note}")
-    L.append(f"              the channels sum, at each position, to {s['period']} x its digit")
+    if m <= 400:
+        for d, vals in prism(s["digits"]).items():
+            shown = " ".join(map(str, vals)) if len(vals) <= 12 else " ".join(map(str, vals[:12])) + " ..."
+            note = "   (silent)" if not any(vals) else ""
+            L.append(f"  prism       channel {d}: {shown}{note}")
+        L.append(f"              the channels sum, at each position, to {s['period']} x its digit")
+    L.append("  two sides   divisor | number side: Phi_d(base) | digit side: channel d at the first position")
+    for h in harmonics(b, n):
+        d = h["d"]
+        if h["silent"] and d > 1:
+            q = written_in_digits(s["digits"], d) if m <= 60 else None
+            side = "silent: Phi_%d(x) divides the digits as a polynomial" % d
+            if q is not None:
+                side += ", other factor " + _show_poly(q)
+        else:
+            side = f"sounds, {h['channel']}"
+            if d == 1:
+                side += "  (the digit sum)"
+        num = f"{h['phi']}" + ("" if h["divides_block"] else "  (the block has only part of it)")
+        L.append(f"              {d:>4} | {num} | {side}")
     return "\n".join(L)
+
+
+def _show_poly(c: list[int]) -> str:
+    out, deg = [], len(c) - 1
+    for i, v in enumerate(c):
+        if v == 0:
+            continue
+        p = deg - i
+        mag = "" if abs(v) == 1 and p else str(abs(v))
+        term = mag + ("x" if p else "") + (f"^{p}" if p > 1 else "")
+        out.append(("- " if v < 0 else "+ " if out else "") + term)
+    return " ".join(out) or "0"
 
 
 # --------------------------------------------------------------------------- #
@@ -378,7 +507,70 @@ RULES = {
                      lambda b, k: [len(track(n, b)) for n in _coprime_from(b, k)]),
     "carrier":      ("a(n) = number of divisors d of the period of 1/n whose Phi_d(b) shares a factor with n, n coprime to b",
                      lambda b, k: [len(scene(b, n)["carries_modulus"]) for n in _coprime_from(b, k)]),
+    # ---- harmonic rules: read off the prism channels of the digits -------------
+    "silent-count": ("a(n) = number of silent prism channels d > 1 of the repeating block of 1/n, n coprime to b, n >= 2",
+                     lambda b, k: [len(_silent_set(b, n)) for n in _coprime_from(b, k)]),
+    "all-sounding": ("numbers n >= 2 coprime to b whose repeating block has period above 1 and no silent channel d > 1",
+                     lambda b, k: _take_any(b, k, lambda n: order(b, n) > 1 and not _silent_set(b, n))),
+    "complement":   ("numbers n >= 2 coprime to b for which -1 is a power of b modulo n (complementary halves)",
+                     lambda b, k: _take_any(b, k, lambda n: _half_turn(b, n))),
+    "hidden-silence": ("numbers n >= 2 coprime to b with a silent channel d > 1 that complementary halves do not account for",
+                     lambda b, k: _take_any(b, k, lambda n: bool(_hidden(b, n)))),
+    "alternating-sum": ("a(j) = |d1 - d2 + d3 - ...| / (b + 1) over one period of 1/p, p the j-th prime that is 3 mod 4 and has full period in base b",
+                     lambda b, k: [abs(sum((-1) ** i * x for i, x in enumerate(scene(b, p)["digits"]))) // (b + 1)
+                                   for p in _take(b, k, lambda q: q % 4 == 3 and q > 3 and order(b, q) == q - 1)]),
+    "class-number": ("a(j) = number of reduced binary quadratic forms of discriminant -p, p the j-th prime that is 3 mod 4 and has full period in base b",
+                     lambda b, k: [class_number(p) for p in _take(b, k, lambda q: q % 4 == 3 and q > 3 and order(b, q) == q - 1)]),
 }
+
+SEARCH_CAP = 4_000
+
+
+def _take_any(b: int, k: int, keep) -> list[int]:
+    """The first k numbers n >= 2 coprime to b that satisfy `keep`, looking no
+    further than SEARCH_CAP."""
+    out, n = [], 2
+    while len(out) < k and n < SEARCH_CAP:
+        if gcd(n, b) == 1 and keep(n):
+            out.append(n)
+        n += 1
+    return out
+
+
+def _half_turn(b: int, n: int) -> bool:
+    m = order(b, n)
+    return m % 2 == 0 and pow(b, m // 2, n) == n - 1
+
+
+def _silent_set(b: int, n: int) -> list[int]:
+    s = scene(b, n)
+    return [d for d in divisors(s["period"]) if d > 1 and silent(s["digits"], d)]
+
+
+def _hidden(b: int, n: int) -> list[int]:
+    """Silent channels d > 1 of 1/n that are not forced by complementary
+    halves (those force every d > 1 dividing half the period)."""
+    m = order(b, n)
+    forced = set(divisors(m // 2)) if _half_turn(b, n) else set()
+    return [d for d in _silent_set(b, n) if d not in forced]
+
+
+def class_number(p: int) -> int:
+    """Number of reduced primitive forms a x^2 + b xy + c y^2 with
+    b^2 - 4ac = -p, for p = 3 (mod 4): the class number of discriminant -p,
+    counted directly."""
+    count, a = 0, 1
+    while 3 * a * a <= p:
+        for bb in range(-a + 1, a + 1):
+            if (bb * bb + p) % (4 * a):
+                continue
+            c = (bb * bb + p) // (4 * a)
+            if c < a or (a == c and bb < 0):
+                continue
+            if gcd(gcd(a, abs(bb)), c) == 1:
+                count += 1
+        a += 1
+    return count
 
 
 def generate(rule: str, b: int, k: int) -> list[int]:
@@ -561,6 +753,53 @@ def selftest() -> int:
            [sum(p7[d][o] for d in p7) for o in range(6)] == [6 * x for x in (1, 4, 2, 8, 5, 7)])
     expect("twin: for 1/21 = 0.(047619), whose halves are not complements, channel 3 is not silent",
            any(prism(scene(10, 21)["digits"])[3]) and prism(scene(10, 21)["digits"])[3][0] == -9)
+    small = [(b, n) for b in range(2, 13) for n in range(2, 151) if gcd(b, n) == 1]
+    expect("the fast test for a silent channel agrees with computing the channel at every origin, "
+           "for every base up to 12 and coprime modulus up to 150",
+           all(silent(scene(b, n)["digits"], d) == (not any(vals))
+               for b, n in small for d, vals in prism(scene(b, n)["digits"]).items()))
+    expect("the factor 111 of 142857 is written in its digits: x^5+4x^4+2x^3+8x^2+5x+7 = (x^2+x+1)(x^3+3x^2-2x+7), "
+           "and 1000+300-20+7 = 1287 = 142857/111",
+           written_in_digits([1, 4, 2, 8, 5, 7], 3) == [1, 3, -2, 7] and 1287 * 111 == 142857)
+    expect("twin: the factor 11 is not: x + 1 does not divide that polynomial; it leaves 11, which is why channel 2 sounds 11",
+           written_in_digits([1, 4, 2, 8, 5, 7], 2) is None and 1 - 4 + 2 - 8 + 5 - 7 == -11)
+    expect("complementary halves force every channel d > 1 dividing half the period to be silent",
+           all(silent(scene(b, n)["digits"], d) for b, n in small if _half_turn(b, n)
+               for d in divisors(order(b, n) // 2) if d > 1))
+    expect("a silent channel d > 1 means Phi_d(b) divides the block",
+           all(h["divides_block"] for b, n in small for h in harmonics(b, n) if h["silent"] and h["d"] > 1))
+    expect("for a prime modulus the top channel (d = the period) always sounds",
+           all(not silent(scene(b, n)["digits"], order(b, n)) for b, n in small if is_prime(n) and order(b, n) > 1))
+    expect("twin: for a composite modulus it need not: 1/39 = 0.(025641) in base 10 has no complementary halves, "
+           "yet channels 2 and 3 are silent, and 25641 = (x+1)(x^2+x+1)(2x+1) at x = 10",
+           not _half_turn(10, 39) and _hidden(10, 39) == [2, 3]
+           and written_in_digits(written_in_digits([0, 2, 5, 6, 4, 1], 3), 2) == [0, 2, 1])
+    expect("computed, not proved: no composite modulus up to 150 in any base up to 12 has a silent top channel either",
+           all(not silent(scene(b, n)["digits"], order(b, n)) for b, n in small if order(b, n) > 1))
+    expect("silence without complementary halves begins, in base 10, at 39, 63, 69, 117, 129",
+           generate("hidden-silence", 10, 5) == [39, 63, 69, 117, 129])
+    seven = (2, 3, 5, 6, 7, 10, 12)
+    expect("the alternating digit sum of 1/p, divided by base + 1, is the class number of discriminant -p, "
+           "for the first 40 full-period primes that are 3 mod 4 in each of seven bases (a theorem of Girstmair)",
+           all(generate("alternating-sum", b, 40) == generate("class-number", b, 40) for b in seven))
+    expect("so for 1/7 in base 10 channel 2 is 11 x 1: the factor 11 of 142857 times the class number of -7",
+           generate("alternating-sum", 10, 1) == [1] and class_number(7) == 1 and class_number(23) == 3
+           and class_number(47) == 5 and class_number(71) == 7)
+    expect("twin: for a full-period prime that is 1 mod 4, such as 17, channel 2 is silent and the alternating sum is 0",
+           silent(scene(10, 17)["digits"], 2) and sum((-1) ** i * x for i, x in enumerate(scene(10, 17)["digits"])) == 0)
+
+    def _trace_rank(lengths, m, d):
+        c = channel_coefficients(d, m)
+        fixed = [sum(L for L in lengths if k % L == 0) for k in range(m)]
+        total = sum(c[k] * fixed[k] for k in range(m))
+        return total // m if total % m == 0 else None
+    types = ([3, 6, 6], [1, 1, 2, 2, 2, 2, 3, 3, 6, 6], [6] * 20, [1, 2, 3, 3, 6], [4, 12, 3], [5, 10, 2, 1])
+    expect("the signature of a permutation (totient(d) x cycles whose length d divides) equals the trace of its "
+           "channel d divided by the return length, for six cycle types",
+           all(signature(t, m)[d] == _trace_rank(t, m, d)
+               for t in types for m in [_lcm(t)] for d in divisors(m)))
+    expect("and the signature sums to the number of items: 3 + 2 + 6 + 4 = 15 for cycles of length 3, 6, 6",
+           signature([3, 6, 6], 6) == {1: 3, 2: 2, 3: 6, 6: 4} and sum(signature([3, 6, 6], 6).values()) == 15)
     a7 = alignments(10, 7)
     expect("1/7 as a scene: digits 0, 3, 6, 9 never occur; no two positions share a digit; one digit tells positions apart",
            a7["excluded"] == [0, 3, 6, 9] and a7["ties"] == 0 and a7["separation"] == 1)
@@ -628,6 +867,13 @@ def _prod(xs) -> int:
     return out
 
 
+def _lcm(xs) -> int:
+    out = 1
+    for x in xs:
+        out = out * x // gcd(out, x)
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # command line
 # --------------------------------------------------------------------------- #
@@ -680,6 +926,7 @@ def main(argv=None) -> int:
     names = load_names(a.names) if a.names else {}
     print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}")
     tally: dict[str, int] = {}
+    absent: list[tuple[str, int, list[int]]] = []
     for rule, (definition, _) in RULES.items():
         print(f"\n{rule}: {definition}")
         for b in [int(x) for x in a.bases.split(",")]:
@@ -704,10 +951,23 @@ def main(argv=None) -> int:
                 print(f"           the rule gives {len(terms)} term(s) for this base below its search cap: "
                       f"nothing to look up")
             else:
+                absent.append((rule, b, terms))
                 print(f"           no sequence in this dump contains {a.probe} consecutive terms of it, "
                       f"starting from any of its first four")
     print("\n" + ", ".join(f"{k} {v}" for k, v in sorted(tally.items())))
-    print("ABSENT and DIFFERENT are statements about this dump and this search, nothing more.")
+    if absent:
+        first: dict[tuple, tuple[str, int]] = {}
+        for rule, b, terms in absent:
+            first.setdefault(tuple(terms), (rule, b))
+        print(f"\nNOT IN THIS DUMP: {len(absent)} rule-and-base pairs, {len(first)} different lists of terms.")
+        for rule, b, terms in absent:
+            twin_rule, twin_base = first[tuple(terms)]
+            if (twin_rule, twin_base) != (rule, b):
+                print(f"  {rule}, base {b}: the same terms as {twin_rule}, base {twin_base}")
+                continue
+            print(f"  {rule}, base {b}: {RULES[rule][0]}")
+            print(f"      {', '.join(map(str, terms[:30]))}")
+    print("\nABSENT and DIFFERENT are statements about this dump and this search, nothing more.")
     return 0
 
 

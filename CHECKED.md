@@ -1,27 +1,48 @@
 # What was checked, and how
 
-Checked on `2026-12-01`, Python 3.9.6, against the OEIS dump dated 17 October 2026 (400,379 sequences). Each line is a claim on the front page, the command that produces it, and what was looked at by hand beyond the command passing.
+Checked on `2026-12-01`, Python 3.9.6, against the OEIS export dated 17 October 2026 (400,379 sequences). Each line is a claim, the command that produces it, and what was worked by hand beyond the command passing.
 
-| claim on the front page | command | by hand |
+## The lens
+
+| claim | command | by hand |
 | :--- | :--- | :--- |
-| The `scene 10 7` block | `python3 prism.py scene 10 7` | `9 × 11 × 111 × 91 = 999999`; `999999 / 7 = 142857`; `91 = 7 × 13` is the only factor holding a 7; `10^3 = 1000 = 142 × 7 + 6`, and 6 is `-1` modulo 7; `142 + 857 = 999`. |
-| Bases 5, 6, 7, 12: the two lists agree for 53, 15, 17, 27 terms | `python3 prism.py diverge half-turn no-fourth-root --base 5` (and 6, 7, 12) | Output read for each base: term 54 is 449, term 16 is 97, term 18 is 113, term 28 is 193. |
-| 449 is in the first list and not the second | `python3 prism.py selftest` | `448 = 2^6 × 7`. The order of 5 modulo 449 is 14, which is even. A unit is a fourth power modulo a prime `q` exactly when its `(q-1)/4`-th power is 1 (here `q ≡ 1 mod 4`); `(449-1)/4 = 112 = 14 × 8`, so `5^112 = 1`: a fourth root exists. No smaller prime has both an even order of 5 and a fourth root; that was listed and came back empty. |
-| The power test for fourth roots is right | `python3 prism.py selftest` | It is compared there with trying every `x`, for every base up to 12 and every prime below 200. |
-| A040106 is the catalogued "no fourth root of 5" sequence and lists fewer than 54 terms | read from the dump | Its name reads "Primes p such that x^4 = 5 has no solution mod p". It lists 47 terms, the last being 367. 449 is not among them. |
-| The scan's `DIFFERENT` lines agree with `diverge` | `python3 prism.py scan --oeis stripped.gz --names names.gz` | Every `DIFFERENT` and `ABSENT` line was read. The three `DIFFERENT` lines for "half-turn" give terms 16, 18 and 28, the same as `diverge` gives without the catalogue. |
-| The A-numbers named among those that agree | the same run, and the names file | Names read for A019320, A001122, A001913, A084680, A028416, A186635, A014663, A385220, A385192, A002326, A007733. |
-| The absent prime lists | the same run | "odd-period" in bases 6 and 7. The first twelve terms of the base 10 odd-period list were checked against known decimal periods: 1/3 has period 1, 1/31 has 15, 1/37 has 3, 1/41 has 5, 1/43 has 21, 1/53 has 13. |
-| A long period does not hang | `python3 prism.py scene 10 97` | Returns at once. `Phi_32(10) = 10^16 + 1 = 353 × 449 × 641 × 1409 × 69857`, multiplied out by hand. `Phi_96(10)` is shown as 97 times an unfactored composite, which is what the program can honestly say. |
-| Primality is proved below 3.3 × 10^24 | `python3 prism.py selftest` | The bound is the published one for the first thirteen primes as Miller–Rabin witnesses. The self-test includes a Carmichael number (561), a strong pseudoprime to bases 2, 3, 5 and 7 (3215031751), a Mersenne prime (`2^61 - 1`) and a Mersenne composite (`2^67 - 1`). |
-| A base that is a square has no full-period primes | `python3 prism.py selftest` | A square has order at most `(p-1)/2` modulo any odd prime `p`, so it can never have order `p-1`. |
-| The track's length is the digit sum of the block | `python3 prism.py selftest`; `python3 prism.py diverge digit-sum reduction-track --base 3` | Worked by hand for base 3 and 7: remainders 1, 3, 2, 6, 4, 5; digits 0, 1, 0, 2, 1, 2; track 1, 8, 5, 4, 11, 2. Each backward division step was matched to its additions: 1 to 5 takes two, 5 to 4 one, 4 to 2 two (dividing 18 by 9 passes the zero digit), 2 to 1 one. Six in all. Separately, a second implementation of the track, written before the rule existed, was compared with the digit sum for every coprime modulus from 2 to 4000 in bases 2, 3, 5 and 7: 11,292 cases, no exception. |
-| A179382 already carries this for base 2; A179787 has no formula | the two entries, read in full from the archived export | A179382: its formula lines include the binary weight of the repeating block, dated 28 May 2026. A179787: its lines are a name, four comments, two example lines and cross-references; no formula line. Both list 80 terms; ours agree on all 79 that overlap. |
-| 84 sequences: 44 `AGREES`, 15 `DIFFERENT`, 6 `AGREES_BRIEFLY`, 1 `AMBIGUOUS`, 18 `ABSENT` | `python3 prism.py scan --oeis stripped.gz --names names.gz` | The last line of the run, and the count by rule added up by hand: absent 1 + 2 + 5 + 5 + 5; different 2 + 3 + 1 + 4 + 5; brief 3 + 2 + 1. |
-| The scene lines for 1/7 and the twin 1/21 | `python3 prism.py scene 10 7`, `scene 10 21` | `1/21 = 0.047619…`; `047 + 619 = 666`, not a multiple of 999; `04 + 76 + 19 = 99`; digits 2, 3, 5, 8 never occur. |
+| The `scene 10 7` block | `python3 prism.py scene 10 7` | `9 × 11 × 111 × 91 = 999999`; `999999 / 7 = 142857`; `91 = 7 × 13` is the only factor holding a 7; `10^3 = 142 × 7 + 6`, and 6 is `-1` modulo 7; `142 + 857 = 999`. |
+| Channels of 1 4 2 8 5 7 | the same | Channel 1: `1+4+2+8+5+7 = 27`. Channel 2 at the first position: `1−4+2−8+5−7 = −11`. Channel 3: `2·1−4−2+2·8−5−7 = 0`. Channel 6: `2·1+4−2−2·8−5+7 = −10`. Sum `27−11+0−10 = 6 = 6 × 1`. |
+| `142857 = (x²+x+1)(x³+3x²−2x+7)` at `x = 10` | `python3 verification/verify_lens.py` [11a] | Multiplied out term by term: `x⁵+3x⁴−2x³+7x²`, `+x⁴+3x³−2x²+7x`, `+x³+3x²−2x+7`; sum `x⁵+4x⁴+2x³+8x²+5x+7`. `1000+300−20+7 = 1287 = 9 × 11 × 13`; `1287 × 111 = 142857`. |
+| `25641 = (x+1)(x²+x+1)(2x+1)` at `x = 10` | `python3 prism.py scene 10 39` | `(x+1)(x²+x+1) = x³+2x²+2x+1`; times `2x+1` gives `2x⁴+5x³+6x²+4x+1`. `1/39 = 0.025641…`; `10^3 = 25 (mod 39)`, not `-1`. |
+| Theorem 1, the five identities | `verification/verify_lens.py` [4a–4d] | Each proof in `proof/PROOF.md` was re-derived line by line after writing: the three small cases of each item evaluated by hand (`r = 1`: `n=1, k=0, b=2`; `r = 2`: `3, 1, 5`; `r = 3`: `7, 4, 10`), inequality (B) at `r = 4` (`k = 11`), the exponent count in item 5 (`3r/2 + (r+1) + (r+1) + (n−r+1) = n + 5r/2 + 3`), and `(r−1)·15 ≥ 9r/2 + 3`. The run covers `r = 1 … 12` in exact integers, including `b^(n−1)` at `r = 12` (a number of about 14,800 digits). |
+| The old third condition has a composite solution | [4-twin] | `57 = 3 × 19`; the program finds `2^114 − 2^57 + 1` divisible by 57. Not re-done by hand. |
+| Theorem 2, the halves | [7a–7d] | `Q = 1001/7 = 143`; `143 − 1 = 142`; `1000 − 143 = 857`; `857 − 142 = 715 = 5 × 143`; `999 − 7 × 142 = 5`. For 13: `Q = 77`, `076` and `923`, `847 = 11 × 77`. |
+| One rule for every cyclic number; fourteen numbers pass | [6a, 6b, 6c, 6-twin] | The five listed factorizations are multiplied back by the program and each factor tested for primality. `1/31`: `10^15 = 1 (mod 31)` checked by the program; its period is 15. The fourteen passing numbers were printed and read; `111111 = 3 × 7 × 11 × 13 × 37`. |
+| Channel 2 is `(base+1) ×` class number | [11d, 11-twin]; `python3 prism.py diverge alternating-sum class-number --base 10 --terms 150` | `h(−7) = 1`, `h(−23) = 3`, `h(−47) = 5`, `h(−71) = 7` are the textbook values and the direct count of reduced forms returns them. `1/23`: alternating sum `−33`. The Acta Arithmetica reference (vol. 67 no. 4, 1994, pp. 381–386) was confirmed against the publisher's listing. Neither of Girstmair's papers was read in this pass; the statement is as it is commonly quoted, and is checked numerically, not proved, here. |
+| The action-side table | `python3 action_side.py`; `python3 action_side.py selftest` | The linear map was derived by hand from the move: pair `{1,2}` goes to `{3,6}`, `0010 XOR 1111 = 1101`; `{1,3} → {3,2}`, `0011`; `{1,4} → {3,5}`, `1010`; `{1,5} → {3,1}`, `0010`. The seven signatures were recomputed from the cycle counts by the rule of PROOF §3.6: words `3, 2, 6, 4` from one 3-cycle and two 6-cycles; contacts `19, 16, 2×19, 2×16`; sections `20, 20, 40, 40`. The five lines of the spread were followed under the move by hand: the two triangles swap, the two matchings swap, the third matching stays. The table agrees with the author's own notes of 3 September 2026, which were read whole. |
+| `1 : 4 : 2 : 8` does not single out 1/7 | `action_side.py selftest` | All six-step cycles of six things are conjugate, so they give the same cycle counts; one other was run. The twin move `(1 2 3)(4 5)` fixes the pair `{4,5}`. |
+
+## The sequences
+
+| claim | command | by hand |
+| :--- | :--- | :--- |
+| 126 sequences: 46 / 17 / 8 / 1 / 54 | `python3 prism.py scan --oeis stripped.gz --names names.gz` | The whole output (426 lines) was read. Counts by rule added up: absent `1+2+5+5+5+3+7+5+7+7+7 = 54`. Of those, `reduction-track` repeats `digit-sum` in five bases (proved equal) and `class-number` repeats `alternating-sum` in seven, leaving 42 different lists. |
+| The A-numbers named among those that agree | the same run | Names read in the output for A019320, A001122, A001913, A084680, A043292, A014657, A028416, A186635, A179382, A179787, A040106. |
+| `hidden-silence` in base 10 begins 39, 63, 69, 117, 129 | `python3 prism.py selftest` | 39 as above. `1/63 = 0.(015873)`: `0−1+5−8+7−3 = 0`. 277 is the first prime: its period is 69 and channel 3 is silent (`scene 10 277`). |
+| Four base-10 lists not found on oeis.org | searched on `2026-12-01` | Opening runs of `hidden-silence`, `all-sounding`, `alternating-sum`, `silent-count` were submitted to the OEIS search by a fetch; each page returned "Sorry, but the terms do not match anything in the table." Only those four, only by opening terms. |
+| Bases 5, 6, 7, 12: `half-turn` and `no-fourth-root` part at terms 54, 16, 18, 28 | `python3 prism.py diverge half-turn no-fourth-root --base 5` (and 6, 7, 12) | `448 = 2^6 × 7`; the order of 5 modulo 449 is 14, even; `(449−1)/4 = 112 = 14 × 8`, so `5^112 = 1` and a fourth root exists. A040106 lists 47 terms, the last 367. |
+| The track's length is the digit sum of the block | `python3 prism.py selftest`; `python3 prism.py diverge digit-sum reduction-track --base 3` | Worked by hand for base 3 and 7: remainders 1, 3, 2, 6, 4, 5; digits 0, 1, 0, 2, 1, 2; track 1, 8, 5, 4, 11, 2. A second implementation, written before the rule existed, agreed for every coprime modulus from 2 to 4000 in bases 2, 3, 5 and 7: 11,292 cases. |
+| A179382 carries this for base 2; A179787 has no formula | the two entries, read in full from the archived export | A179382 has a formula line dated 28 May 2026. A179787 has a name, four comments, two example lines and cross-references, and no formula line. |
+
+## The engine
+
+| claim | command | by hand |
+| :--- | :--- | :--- |
+| The fast test for silence agrees with computing the channel at every position | `python3 prism.py selftest` | Compared there for every base up to 12 and every coprime modulus up to 150. |
+| The signature rule agrees with the trace of the channel | the same | Six cycle types. For `3, 6, 6`: fixed points of the powers are `15, 0, 0, 3, 0, 0`; channel 1 trace `18/6 = 3`; channel 3 trace `(2·15 + 2·3)/6 = 6`. |
+| A long period does not hang | `python3 prism.py scene 10 97` | Returns at once; a 32-digit cyclotomic value is reported with an unfactored composite part, which is what the program can honestly say. |
+| Primality is proved below 3.3 × 10^24 | `python3 prism.py selftest` | The bound is the published one for the first thirteen primes as Miller–Rabin witnesses. The self-test includes 561, 3215031751, `2^61 − 1` and `2^67 − 1`. |
 
 ## Not checked
 
-- Whether the absent sequences, or the base-3 formula, are in the OEIS today. The dump is dated; the live catalogue was not consulted.
-- Whether any pair of rules that `diverge` reports as agreeing on every term compared is in fact the same sequence. Agreement is reported as agreement.
+- Whether the absent sequences other than the four named are in the OEIS today. The export is dated; the live catalogue was consulted only for those four.
+- Whether any of the absent sequences is of interest to the OEIS. That is its editors' judgement.
+- Girstmair's papers themselves (see above).
+- The first version's two PDF builds of its TeX source were not opened; its TeX source was read.
 - Timing on any machine but this one.

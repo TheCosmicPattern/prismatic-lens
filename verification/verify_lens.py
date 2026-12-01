@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""verify_lens.py -- every statement this repository makes about 142857,
+asserted. Exact integers, Python standard library only.
+
+    python3 verification/verify_lens.py
+
+It replaces verify_all.py of the first version of this repository, which
+needed a third-party package, compared 142857 with other numbers under a
+different rule from the one it applied to 142857, and printed a warning where
+a comparison would have failed. Here every statement is an assertion, one rule
+is used throughout, and each statement is followed by a twin: the nearest case
+in which it is false. The program exits non-zero at the first failure.
+"""
+import sys
+from fractions import Fraction
+from math import gcd
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import action_side  # noqa: E402
+from prism import (class_number, cyclotomic, divisors, factor, harmonics, is_prime, order,  # noqa: E402
+                   prism, scene, silent, written_in_digits)
+
+count = 0
+
+
+def ok(tag: str, cond: bool, msg: str) -> None:
+    global count
+    print(f"[{'PASS' if cond else 'FAIL'}] {tag}: {msg}")
+    if not cond:
+        sys.exit(1)
+    count += 1
+
+
+def scaffold(r: int):
+    n = 2 ** r - 1
+    return n, n - r, n + r                       # length n, data width k, base b
+
+
+def grammar(n: int, k: int, r: int) -> dict:
+    """The fifteen scaffold expressions of the first version, unchanged."""
+    return {'r': r, 'r^2': r ** 2, 'r^3': r ** 3, 'k': k, 'n': n, 'n+k': n + k,
+            '2n-1': 2 * n - 1, 'n-1': n - 1, 'n+r': n + r, '2^k': 2 ** k,
+            '2^k+nr': 2 ** k + n * r, '2^r': 2 ** r, 'n*r': n * r, 'n*k': n * k,
+            'n*(n-1)': n * (n - 1)}
+
+
+def reads_in_scaffold(blocks: dict, r: int) -> bool:
+    """Every prime-power block is a scaffold expression, or the prime is one
+    and occurs once. The first version's rule, applied to every number alike."""
+    n, k, _ = scaffold(r)
+    vals = set(grammar(n, k, r).values())
+    return all((p ** e in vals) or (e == 1 and p in vals) for p, e in blocks.items())
+
+
+def product(blocks: dict) -> int:
+    out = 1
+    for p, e in blocks.items():
+        out *= p ** e
+    return out
+
+
+def repetend(p: int, b: int = 10):
+    m = order(b, p)
+    return (b ** m - 1) // p, m
+
+
+n, k, b = scaffold(3)
+r = 3
+
+# ---- 1. the factorization -------------------------------------------------------
+ok("1", (n, k, b) == (7, 4, 10) and factor(142857) == {3: 3, 11: 1, 13: 1, 37: 1},
+   "142857 = 3^3 x 11 x 13 x 37, with n = 7, k = 4, r = 3 and base 10 = n + r")
+ok("1-twin", factor(142856) != factor(142857) and 27 * 11 * 13 * 37 != 142856,
+   "the neighbour 142856 does not factor this way")
+
+# ---- 2. each block as a scaffold expression -------------------------------------
+ok("2", (r ** 3, n + k, 2 * n - 1, 2 ** k + n * r) == (27, 11, 13, 37)
+   and r ** 3 * (n + k) * (2 * n - 1) * (2 ** k + n * r) == 142857,
+   "27 = r^3, 11 = n + k, 13 = 2n - 1, 37 = 2^k + nr, and their product is 142857")
+ok("2-twin", not reads_in_scaffold(factor(142857 * 5), 3),
+   "one more prime block, a 5, and the reading fails")
+
+# ---- 3. where the blocks come from: the cyclotomic split of 10^6 - 1 -------------
+phi = {d: cyclotomic(d, 10) for d in divisors(6)}
+ok("3", phi == {1: 9, 2: 11, 3: 111, 6: 91} and 9 * 11 * 111 * 91 == 10 ** 6 - 1 == 7 * 142857
+   and (9, 11, 111, 91) == (r ** 2, n + k, r * (2 ** k + n * r), n * (2 * n - 1)),
+   "10^6 - 1 = Phi_1 Phi_2 Phi_3 Phi_6 at 10 = 9 x 11 x 111 x 91 = r^2 x (n+k) x r(2^k+nr) x n(2n-1); dividing out the 7 leaves 142857")
+ok("3-twin", product({d: 1 for d in (9, 11, 111)}) != 10 ** 6 - 1,
+   "leave Phi_6 out and the product is no longer 10^6 - 1")
+
+# ---- 4. the three alignments, and that each singles out r = 3 --------------------
+c1 = [x for x in range(1, 3000) if 2 ** (x - 1) == x + 1]
+c2 = [x for x in range(1, 600) if (2 ** x - 1) * ((2 ** x - 1) - 2 * x) == x * x - x + 1]
+c3 = [x for x in range(2, 400) if is_prime(x) and (2 ** (2 * x) - 2 ** x + 1) % x == 0]
+ok("4a", c1 == [3], "Phi_2(b) = n + k  <=>  2^(r-1) = r + 1: on 1..2999 only r = 3 (proof/PROOF.md proves it for all r)")
+ok("4b", c2 == [3], "Phi_6(b) = n(2n - 1)  <=>  n(n - 2r) = r^2 - r + 1: on 1..599 only r = 3")
+ok("4c", c3 == [3] and all((2 ** (2 * x) - 2 ** x + 1) % x == 3 % x for x in range(2, 400) if is_prime(x)),
+   "r divides Phi_3(b), for prime r: 2^(2r) - 2^r + 1 is 3 modulo every prime r below 400, so only r = 3")
+ok("4-twin", (2 ** 114 - 2 ** 57 + 1) % 57 == 0 and not is_prime(57) and 2 ** (4 - 1) != 4 + 1,
+   "the third condition alone has a composite solution, r = 57, outside the family; and the first fails at r = 4")
+
+
+def identities(x: int) -> dict:
+    """The five identities of the first version, as full equalities in exact integers."""
+    nn, kk, bb = scaffold(x)
+    whole = bb ** (nn - 1) - 1
+    return {"phi1": bb - 1 == x * x,
+            "phi2": bb + 1 == nn + kk,
+            "phi3": bb * bb + bb + 1 == x * (2 ** kk + nn * x),
+            "phi6": bb * bb - bb + 1 == nn * (2 * nn - 1),
+            "block": whole % nn == 0 and whole // nn == x ** 3 * (nn + kk) * (2 * nn - 1) * (2 ** kk + nn * x)}
+
+
+held = {name: [x for x in range(1, 13) if identities(x)[name]] for name in ("phi1", "phi2", "phi3", "phi6", "block")}
+ok("4d", held == {"phi1": [1, 2, 3], "phi2": [3], "phi3": [3], "phi6": [3], "block": [3]},
+   "as full equalities, for every r from 1 to 12 with no assumption that r or n is prime: Phi_1(b) = r^2 at r = 1, 2, 3; "
+   "Phi_2(b) = n + k, Phi_3(b) = r(2^k + nr), Phi_6(b) = n(2n - 1) and the whole factorization each hold at r = 3 alone. "
+   "proof/PROOF.md proves each for all r")
+ok("4d-twin", identities(2) == {"phi1": True, "phi2": False, "phi3": False, "phi6": False, "block": False}
+   and identities(4)["phi1"] is False,
+   "r = 2 keeps the first identity (5 - 1 = 2^2) and loses the rest; r = 4 loses all five")
+
+# ---- 5. the whole family, with what each member has ------------------------------
+family = {}
+for x in (2, 3, 5, 7):
+    nn, kk, bb = scaffold(x)
+    m = order(bb, nn)
+    family[x] = {
+        "full_period": m == nn - 1,
+        "six_fold": (nn - 1) % 6 == 0,
+        "phi2": bb + 1 == nn + kk,
+        "phi6": (nn - 1) % 6 == 0 and cyclotomic(6, bb) == nn * (2 * nn - 1),
+        "phi3": (nn - 1) % 3 == 0 and cyclotomic(3, bb) % x == 0,
+    }
+ok("5", family[3] == {"full_period": True, "six_fold": True, "phi2": True, "phi6": True, "phi3": True}
+   and [x for x, f in family.items() if f["phi2"] and f["phi6"] and f["phi3"]] == [3],
+   "among r = 2, 3, 5, 7 (every r below 13 with 2^r - 1 prime) only r = 3 has all three alignments")
+ok("5-scene", not family[2]["six_fold"] and order(5, 3) == 2 and divisors(2) == [1, 2]
+   and (cyclotomic(1, 5), cyclotomic(2, 5)) == (4, 6) and (5 ** 2 - 1) // 3 == 8,
+   "r = 2 is in the family and its scene is smaller: n - 1 = 2, so only Phi_1(5) = 4 and Phi_2(5) = 6 exist, "
+   "and the quotient is 8 = r^3. There is no Phi_3 or Phi_6 for the alignments to be about")
+ok("5-twin", not family[5]["full_period"] and order(36, 31) == 3 and family[7]["full_period"]
+   and not family[7]["phi2"],
+   "r = 5: base 36 has order 3 modulo 31, not 30, so there is no cyclic number; r = 7 has one and no alignment")
+
+# ---- 6. the comparison with other cyclic numbers: one rule, able to fail ---------
+listed = {
+    17: {3: 2, 11: 1, 73: 1, 101: 1, 137: 1, 5882353: 1},
+    19: {3: 4, 7: 1, 11: 1, 13: 1, 37: 1, 52579: 1, 333667: 1},
+    23: {3: 2, 11: 2, 4093: 1, 8779: 1, 21649: 1, 513239: 1},
+    29: {3: 2, 11: 1, 101: 1, 239: 1, 281: 1, 4649: 1, 909091: 1, 121499449: 1},
+    47: {3: 2, 11: 1, 139: 1, 2531: 1, 549797184491917: 1, 11111111111111111111111: 1},
+}
+facts_ok = all(product(f) == repetend(p)[0] and repetend(p)[1] == p - 1 and all(is_prime(q) for q in f)
+               for p, f in listed.items())
+ok("6a", facts_ok, "the factorizations printed for 1/17, 1/19, 1/23, 1/29 and 1/47 multiply back to their "
+                   "cyclic numbers, every listed factor is prime, and each period is p - 1")
+verdicts = {7: reads_in_scaffold(factor(142857), 3)}
+verdicts.update({p: reads_in_scaffold(f, 3) for p, f in listed.items()})
+ok("6b", verdicts == {7: True, 17: False, 19: False, 23: False, 29: False, 47: False},
+   "the same rule applied to all six: only the cyclic number of 1/7 reads in the scaffold. Computed, not proved")
+rep31, per31 = repetend(31)
+ok("6c", per31 == 15 and rep31 == 32258064516129 == product({3: 3, 37: 1, 41: 1, 271: 1, 2906161: 1})
+   and all(is_prime(q) for q in (41, 271, 2906161)),
+   "1/31 has period 15, not 30: it has no cyclic number; its block is 3^3 x 37 x 41 x 271 x 2906161")
+passing = [N for N in range(100000, 200000) if N % 5 and reads_in_scaffold(factor(N), 3)]
+ok("6-twin", 142857 in passing and 111111 in passing and len(passing) == 14,
+   "the rule can pass something else: 14 numbers between 100000 and 200000 read in the scaffold, 111111 among them. "
+   "The reading is rare; it is not a property of 142857 alone")
+
+# ---- 7. the halves ----------------------------------------------------------------
+Q = (10 ** 3 + 1) // 7
+ok("7a", 142 + 857 == 999 == 10 ** 3 - 1 and Q == 143 == 11 * 13 and 142 == Q - 1 and 857 == 1000 - Q,
+   "142 + 857 = 999; with Q = (10^3 + 1)/7 = 143 = 11 x 13, the halves are Q - 1 and 1000 - Q")
+ok("7b", 857 - 142 == (n - 2) * Q == 5 * 11 * 13
+   and Fraction(1, 7) - Fraction(142, 999) == Fraction(n - 2, 7 * 999) == Fraction(5, 6993),
+   "857 - 142 = (n - 2) Q and 1/7 - 142/999 = (n - 2)/(7 x 999): the 5 in both is n - 2, by one line each "
+   "(1001 - 2Q = 7Q - 2Q; and 999 - 7(Q - 1) = 7 - 2)")
+ok("7c", [x for x in range(2, 60) if 2 ** x - 1 - 2 == Fraction(2 ** x - 1 + x, 2)] == [3],
+   "that 5 is also half the base, b/2: n - 2 = (n + r)/2 means 2^r = r + 5, which holds only at r = 3 "
+   "(run to 59; proved in proof/PROOF.md)")
+ok("7d", all((pow(bb, m // 2, nn) != nn - 1)
+             or ((bb ** (m // 2) + 1) % nn == 0
+                 and (bb ** (m // 2) - (bb ** (m // 2) + 1) // nn) - ((bb ** (m // 2) + 1) // nn - 1)
+                 == (nn - 2) * ((bb ** (m // 2) + 1) // nn))
+             for bb in range(2, 13) for nn in range(3, 200) if gcd(bb, nn) == 1
+             for m in [order(bb, nn)] if m % 2 == 0),
+   "and n - 2 is not special to 7: whenever the halves are complements, in any base, second half minus first half "
+   "is (n - 2) Q. Run for every base to 12 and modulus to 199; for 1/13, 923 - 076 = 847 = 11 x 77")
+ok("7-twin", 143 + 857 != 999 and (10 ** 3 + 1) % 13 == 0 and (1001 // 13 - 1) + (1000 - 1001 // 13) == 999,
+   "move one unit between the halves and the sum breaks; and 1/13 = 0.(076923) has complementary halves too: 076 + 923 = 999")
+
+# ---- 8. the digits ----------------------------------------------------------------
+digits = scene(10, 7)["digits"]
+dp = 1
+for d in digits:
+    dp *= d
+ok("8", sorted(digits) == [1, 2, 4, 5, 7, 8] and sum(digits) == 27 == r ** 3 and dp == 2240 == 2 ** 6 * 5 * 7,
+   "the digits 1, 2, 4, 5, 7, 8 sum to 27 = r^3 and multiply to 2240 = 2^6 x 5 x 7")
+ok("8-twin", sum(scene(10, 13)["digits"]) == 27 and sorted(scene(10, 13)["digits"]) != sorted(digits),
+   "the sum 27 is shared by 1/13 (three complementary pairs of 9); the digit set is not")
+
+# ---- 9. inheritance ---------------------------------------------------------------
+for p in (19, 61, 97):
+    rep, m = repetend(p)
+    assert m == p - 1 and m % 6 == 0 and all(rep % q == 0 for q in (3, 7, 11, 13, 37)), p
+for p in (17, 23, 29, 47):
+    rep, m = repetend(p)
+    assert m == p - 1 and m % 6 and rep % 3 == 0 and rep % 11 == 0 and all(rep % q for q in (7, 13, 37)), p
+ok("9", True, "a cyclic number whose period is divisible by 6 contains 3, 7, 11, 13 and 37 (run: 1/19, 1/61, 1/97); "
+              "one whose period is not contains 3 and 11 and none of 7, 13, 37 (run: 1/17, 1/23, 1/29, 1/47)")
+ok("9-why", all((p - 1) % 2 == 0 for p in (17, 19, 23, 29, 47, 61, 97)) and order(10, 37) == 3
+   and scene(10, 37)["repetend"] % 11 != 0,
+   "why 11 always survives: the period p - 1 of a cyclic number is even. It is not true of every period: "
+   "1/37 has period 3 and its block 027 is not divisible by 11")
+
+# ---- 10. the prism: the same split, applied to the digits -------------------------
+p7, p13 = prism(digits), prism(scene(10, 13)["digits"])
+ok("10a", p7[1] == [27] * 6 and p7[2] == [-11, 11] * 3 and p7[3] == [0] * 6,
+   "the six digits through the four channels: channel 1 is 27 at every origin (the digit sum), channel 2 is 11 with "
+   "alternating sign (the value of Phi_2 at 10), channel 3 is silent (the halves are complements)")
+ok("10b", [sum(p7[d][o] for d in p7) for o in range(6)] == [6 * d for d in digits],
+   "at every origin the four channels sum to six times the digit there: nothing is lost and nothing is divided")
+ok("10c", all(p7[d] == p13[d] for d in (1, 2, 3)) and p7[6] != p13[6] and cyclotomic(6, 10) == 7 * 13,
+   "1/7 and 1/13 agree in channels 1, 2 and 3 and differ only in channel 6; Phi_6(10) = 7 x 13 is the one "
+   "cyclotomic factor that holds both moduli")
+ok("10-twin", any(prism(scene(10, 21)["digits"])[3]),
+   "for 1/21 = 0.(047619), whose halves sum to 666, channel 3 is not silent")
+
+# ---- 11. the two sides: a factor written in the digits, or carried ---------------
+ok("11a", written_in_digits(digits, 3) == [1, 3, -2, 7] and 10 ** 3 + 3 * 10 ** 2 - 2 * 10 + 7 == 1287 == 9 * 11 * 13
+   and 1287 * 111 == 142857,
+   "the silent channel 3 is the factor 111 written in the digits: x^5 + 4x^4 + 2x^3 + 8x^2 + 5x + 7 = "
+   "(x^2 + x + 1)(x^3 + 3x^2 - 2x + 7); at x = 10 that reads 142857 = 111 x 1287, with no carrying")
+ok("11b", written_in_digits(digits, 2) is None and written_in_digits(digits, 6) is None
+   and sum((-1) ** i * d for i, d in enumerate(digits)) == -11 and 142857 % 11 == 0 and 142857 % 91 != 0,
+   "the factor 11 is in 142857 but not in its digits: x + 1 leaves remainder -11, the value channel 2 sounds. "
+   "And 91 = 7 x 13 is only partly there, the 7 having been divided out")
+rows = {h["d"]: h for h in harmonics(10, 7)}
+ok("11c", [(d, rows[d]["phi"], rows[d]["silent"], rows[d]["divides_block"]) for d in (1, 2, 3, 6)]
+   == [(1, 9, False, True), (2, 11, False, True), (3, 111, True, True), (6, 91, False, False)],
+   "one row per divisor of the period: 9 sounds (as the digit sum 27), 11 sounds, 111 is silent, 91 sounds and is "
+   "the one factor the block does not wholly contain")
+cases = [(bb, pp) for bb in (2, 3, 5, 6, 7, 10, 12) for pp in range(7, 800)
+         if is_prime(pp) and pp % 4 == 3 and bb % pp and order(bb, pp) == pp - 1]
+ok("11d", len(cases) > 150 and all(abs(sum((-1) ** i * d for i, d in enumerate(scene(bb, pp)["digits"])))
+                                   == (bb + 1) * class_number(pp) for bb, pp in cases),
+   f"channel 2 of 1/p is (base + 1) x the class number of discriminant -p, for all {len(cases)} full-period primes "
+   "p = 3 (mod 4) below 800 in seven bases. This is Girstmair's theorem; here 11 = 11 x h(-7) with h(-7) = 1")
+ok("11-twin", class_number(23) == 3 and abs(sum((-1) ** i * d for i, d in enumerate(scene(10, 23)["digits"]))) == 33
+   and silent(scene(10, 17)["digits"], 2),
+   "for 1/23 the same channel sounds 33 = 11 x 3; for 1/17, a prime that is 1 mod 4, it is silent")
+
+# ---- 12. the action side: the remainder order as a move ---------------------------
+t = action_side.table(action_side.remainder_move(10, 7))
+ok("12a", scene(10, 7)["orbit"] == [1, 3, 2, 6, 4, 5] and t["basis"] == [0b1101, 0b0011, 0b1010, 0b0010],
+   "the remainders of 1/7, 1 3 2 6 4 5, moved as six things, act on the fifteen non-zero 4-bit words by the linear "
+   "map with images 1101, 0011, 1010, 0010")
+ok("12b", {name: tuple(sig[d] for d in (1, 2, 3, 6)) for name, sig in t["signature"].items()}
+   == {"words": (3, 2, 6, 4), "readers": (3, 2, 6, 4), "lenses": (10, 6, 8, 4), "contacts": (19, 16, 38, 32),
+       "sections": (20, 20, 40, 40), "flags": (74, 66, 148, 132), "settings": (560, 560, 1120, 1120)},
+   "prism signatures of that move, exhaustively: words 3:2:6:4, lenses 10:6:8:4, contacts 19:16:38:32, "
+   "sections 20:20:40:40, flags 74:66:148:132, settings 560:560:1120:1120")
+ok("12c", t["delta"] == [1, 4, 2, 8] and sum(t["delta"]) == 15,
+   "sections minus contacts, channel by channel, is 1 : 4 : 2 : 8, summing to 15")
+ok("12-twin", action_side.table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})["delta"] == [3, 4, 4, 4]
+   and action_side.table({1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 1})["delta"] == [1, 4, 2, 8],
+   "the other kind of order-six move gives 3 : 4 : 4 : 4; every six-step cycle gives 1 : 4 : 2 : 8. So the four "
+   "numbers belong to six-step cycles of six things as a class, and 1 3 2 6 4 5 is one of them. The continuation "
+   "to 5 and 7 is a choice among four (action_side.py selftest)")
+
+print(f"\n{count} statements hold.\n"
+      "Proved for every r in proof/PROOF.md: 4a, 4b, 4c, 4d, 7b, 7c, 7d, and that complementary halves silence a channel.\n"
+      "A known theorem, checked here over a range: 11d.\n"
+      "Computed over the ranges shown, not proved: 5, 6b, 9. Exhaustive finite counts: 12a to 12-twin.")

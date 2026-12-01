@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""action_side -- the same prism, applied to a move instead of to digits.
+
+Dividing 1 by 7 in base 10 visits the remainders 1, 3, 2, 6, 4, 5 and comes
+back to 1. Read as a move of six things, that is the six-step cycle
+1 -> 3 -> 2 -> 6 -> 4 -> 5 -> 1.
+
+Six things have fifteen pairs. Label the six things with the 4-bit words
+0000, 0001, 0010, 0100, 1000, 1111 and label each pair with the XOR of its two
+ends: the fifteen pairs are then exactly the fifteen non-zero 4-bit words, and
+moving the six things moves the words by a linear map T. This program builds T
+from the remainder order and counts, exactly, how it moves seven kinds of
+object made from those words:
+
+  words       the 15 non-zero words w
+  readers     the 15 non-zero parity checks r (r reads w as the parity of r AND w)
+  lenses      the 28 non-degenerate alternating forms B on the words
+  contacts    the 105 pairs (w, r) where r reads w as 0
+  sections    the 120 pairs (w, r) where r reads w as 1
+  flags       the 420 pairs (w, B)
+  settings    the 3360 triples (w, B, p) with B(p, w) = 1
+
+For each it prints the cycle lengths and the prism signature (prism.signature):
+how much of the object each of the channels 1, 2, 3, 6 holds.
+
+    python3 action_side.py            the table for the remainder order of 1/7
+    python3 action_side.py selftest   every statement, each with a failing twin
+
+Standard library only. Everything here is finite and exhaustive: no sampling.
+"""
+from __future__ import annotations
+
+import sys
+from itertools import combinations, product
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # isolated mode (-I) still finds prism.py
+from prism import cycle_lengths, scene, signature  # noqa: E402
+
+LABEL = {1: 0b0000, 2: 0b0001, 3: 0b0010, 4: 0b0100, 5: 0b1000, 6: 0b1111}
+PAIRS = list(combinations(range(4), 2))
+WORDS = list(range(1, 16))
+
+
+def reads(r: int, w: int) -> int:
+    return bin(r & w).count("1") & 1
+
+
+def linear_map(move: dict[int, int]):
+    """The linear map on 4-bit words induced by a move of the six labelled
+    things, as (images of 0001, 0010, 0100, 1000; the map)."""
+    image = {LABEL[i] ^ LABEL[j]: LABEL[move[i]] ^ LABEL[move[j]] for i, j in combinations(range(1, 7), 2)}
+    basis = [image[1], image[2], image[4], image[8]]
+
+    def T(v: int) -> int:
+        out = 0
+        for bit in range(4):
+            if v >> bit & 1:
+                out ^= basis[bit]
+        return out
+    if len(image) != 15 or any(T(v) != image[v] for v in image):
+        raise ValueError("the move does not act linearly on the pair labels")
+    return basis, T
+
+
+def form(co: tuple, x: int, y: int) -> int:
+    s = 0
+    for c, (i, j) in zip(co, PAIRS):
+        if c:
+            s ^= ((x >> i & 1) & (y >> j & 1)) ^ ((x >> j & 1) & (y >> i & 1))
+    return s
+
+
+LENSES = [co for co in product((0, 1), repeat=6)
+          if all(any(form(co, x, y) for y in WORDS) for x in WORDS)]
+
+
+def carriers(T) -> dict[str, list[int]]:
+    """Cycle lengths of T on each of the seven kinds of object."""
+    back = {T(v): v for v in range(16)}
+
+    def move_reader(r: int) -> int:                 # r becomes r after undoing T
+        return sum(1 << bit for bit in range(4) if reads(r, back[1 << bit]))
+
+    def move_lens(co: tuple) -> tuple:
+        return tuple(form(co, back[1 << i], back[1 << j]) for i, j in PAIRS)
+    contacts = [(w, r) for w in WORDS for r in WORDS if reads(r, w) == 0]
+    sections = [(w, r) for w in WORDS for r in WORDS if reads(r, w) == 1]
+    flags = [(w, co) for w in WORDS for co in LENSES]
+    settings = [(w, co, p) for w in WORDS for co in LENSES for p in WORDS if form(co, p, w) == 1]
+    return {
+        "words": cycle_lengths({w: T(w) for w in WORDS}),
+        "readers": cycle_lengths({r: move_reader(r) for r in WORDS}),
+        "lenses": cycle_lengths({co: move_lens(co) for co in LENSES}),
+        "contacts": cycle_lengths({x: (T(x[0]), move_reader(x[1])) for x in contacts}),
+        "sections": cycle_lengths({x: (T(x[0]), move_reader(x[1])) for x in sections}),
+        "flags": cycle_lengths({x: (T(x[0]), move_lens(x[1])) for x in flags}),
+        "settings": cycle_lengths({x: (T(x[0]), move_lens(x[1]), T(x[2])) for x in settings}),
+    }
+
+
+def table(move: dict[int, int]) -> dict:
+    basis, T = linear_map(move)
+    c = carriers(T)
+    sig = {name: signature(lengths, 6) for name, lengths in c.items()}
+    return {"basis": basis, "T": T, "cycles": c, "signature": sig,
+            "delta": [sig["sections"][d] - sig["contacts"][d] for d in (1, 2, 3, 6)]}
+
+
+def remainder_move(b: int = 10, n: int = 7) -> dict[int, int]:
+    orbit = scene(b, n)["orbit"]
+    return {orbit[i]: orbit[(i + 1) % len(orbit)] for i in range(len(orbit))}
+
+
+def _profile(lengths: list[int]) -> str:
+    return ", ".join(f"{lengths.count(L)} of length {L}" for L in sorted(set(lengths)))
+
+
+def show() -> None:
+    move = remainder_move()
+    t = table(move)
+    print("remainders of 1/7 in base 10:", " -> ".join(map(str, scene(10, 7)["orbit"])), "-> 1")
+    print("induced map on 4-bit words, images of 0001, 0010, 0100, 1000:",
+          ", ".join(format(v, "04b") for v in t["basis"]))
+    print(f"\n{'object':<10}{'count':>6}   {'channels 1 : 2 : 3 : 6':<24} cycles")
+    for name, lengths in t["cycles"].items():
+        s = t["signature"][name]
+        print(f"{name:<10}{sum(lengths):>6}   {' : '.join(str(s[d]) for d in (1, 2, 3, 6)):<24} {_profile(lengths)}")
+    print("\nsections minus contacts, channel by channel:", " : ".join(map(str, t["delta"])),
+          f"  (sum {sum(t['delta'])})")
+    print("These are counts of a finite action. They are not a physical claim, and the\n"
+          "order six is an order of steps, not a clock.")
+
+
+def selftest() -> int:
+    bad = False
+
+    def expect(label: str, ok: bool) -> None:
+        nonlocal bad
+        bad = bad or not ok
+        print(f"  {'ok     ' if ok else 'BROKEN '} {label}")
+
+    move = remainder_move()
+    t = table(move)
+    T = t["T"]
+    expect("the remainder order of 1/7 is the six-step cycle 1 3 2 6 4 5",
+           scene(10, 7)["orbit"] == [1, 3, 2, 6, 4, 5] and cycle_lengths(move) == [6])
+    expect("its map on words has images 1101, 0011, 1010, 0010, as recorded in the source notes",
+           t["basis"] == [0b1101, 0b0011, 0b1010, 0b0010])
+    six = lambda v: T(T(T(T(T(T(v))))))
+    expect("the map has order six and fixes no non-zero word",
+           all(six(v) == v for v in WORDS) and all(T(v) != v for v in WORDS)
+           and any(T(T(T(v))) != v for v in WORDS) and any(T(T(v)) != v for v in WORDS))
+    q = lambda v: T(T(v)) ^ T(v) ^ v
+    expect("T^2 + T + 1 is not zero and its square is: the minimal polynomial is (x^2 + x + 1)^2",
+           any(q(v) for v in WORDS) and all(q(q(v)) == 0 for v in WORDS))
+    expect("there are 28 lenses; 105 contacts and 120 sections make up all 225 word-reader pairs",
+           len(LENSES) == 28 and sum(t["cycles"]["contacts"]) == 105 and sum(t["cycles"]["sections"]) == 120)
+    expect("cycles: words and readers 3, 6, 6; lenses 1, 1, 2, 2, 2, 2, 3, 3, 6, 6; contacts three 3s and sixteen 6s; "
+           "sections twenty 6s; flags eight 3s and sixty-six 6s; settings 560 sixes",
+           t["cycles"]["words"] == [3, 6, 6] == t["cycles"]["readers"]
+           and t["cycles"]["lenses"] == [1, 1, 2, 2, 2, 2, 3, 3, 6, 6]
+           and t["cycles"]["contacts"] == [3] * 3 + [6] * 16 and t["cycles"]["sections"] == [6] * 20
+           and t["cycles"]["flags"] == [3] * 8 + [6] * 66 and t["cycles"]["settings"] == [6] * 560)
+    want = {"words": (3, 2, 6, 4), "readers": (3, 2, 6, 4), "lenses": (10, 6, 8, 4), "contacts": (19, 16, 38, 32),
+            "sections": (20, 20, 40, 40), "flags": (74, 66, 148, 132), "settings": (560, 560, 1120, 1120)}
+    expect("signatures: words 3:2:6:4, lenses 10:6:8:4, contacts 19:16:38:32, sections 20:20:40:40, "
+           "flags 74:66:148:132, settings 560:560:1120:1120",
+           all(tuple(t["signature"][k][d] for d in (1, 2, 3, 6)) == v for k, v in want.items()))
+    expect("sections minus contacts is 1 : 4 : 2 : 8, and 1 + 4 + 2 + 8 = 15 = 120 - 105",
+           t["delta"] == [1, 4, 2, 8] and sum(t["delta"]) == 15 == 120 - 105)
+    other = table({1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 1})
+    expect("any other six-step cycle of the six things gives the same table: the remainder order is one of 120 such "
+           "cycles, and the table does not single it out",
+           other["signature"] == t["signature"] and other["delta"] == [1, 4, 2, 8])
+    twin = table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})
+    expect("twin: the other kind of order-six move (a 3-cycle with a 2-cycle) fixes a word and gives 3 : 4 : 4 : 4",
+           twin["delta"] == [3, 4, 4, 4] and 1 in twin["cycles"]["words"])
+    line = lambda trio: frozenset(LABEL[i] ^ LABEL[j] for i, j in trio)
+    spread = [line(x) for x in (((1, 2), (1, 4), (2, 4)), ((3, 5), (3, 6), (5, 6)), ((1, 5), (2, 3), (4, 6)),
+                                ((1, 3), (2, 6), (4, 5)), ((1, 6), (2, 5), (3, 4)))]
+    xor3 = lambda s: 0 if len(s) != 3 else list(s)[0] ^ list(s)[1] ^ list(s)[2]
+    expect("the fifteen words fall into five lines of three (each line XORs to zero), and T carries the five lines "
+           "to one another: 15 = 5 x 3",
+           all(xor3(s) == 0 for s in spread) and len(frozenset().union(*spread)) == 15
+           and all(frozenset(T(v) for v in s) in spread for s in spread))
+    expect("each word is read as 0 by seven readers and as 1 by eight: 15 = 7 + 8",
+           all(sum(1 for r in WORDS if reads(r, w) == 0) == 7 for w in WORDS))
+    expect("so 1, 4, 2, 8 can be continued by one of (5 or 3) and one of (7 or 8): four readings, 142857, 142858, "
+           "142837, 142838. Choosing 5 and 7 is a choice; nothing computed here makes it the only one",
+           {int(f"1428{x}{y}") for x in (5, 3) for y in (7, 8)} == {142857, 142858, 142837, 142838})
+    print("PASS  every statement holds and every twin fails as it should." if not bad else "FAIL  see BROKEN above.")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["selftest"]:
+        sys.exit(selftest())
+    show()

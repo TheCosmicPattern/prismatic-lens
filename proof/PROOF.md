@@ -1,0 +1,240 @@
+# Proofs
+
+Everything here is elementary. Each numbered statement is also run, in exact
+integers, by `verification/verify_lens.py` or by `python3 prism.py selftest`;
+the tag of the run is given in brackets. A proof and a run check different
+things: the run cannot reach every case, and the proof can contain a slip the
+run would expose. Both are here so that each can be held against the other.
+
+## 0. The setting
+
+Let `r` be a positive integer and put
+
+    n = 2^r - 1,     k = n - r,     b = n + r = 2^r + r - 1.
+
+These are the length, the number of data bits and the number of check bits of
+the binary Hamming code with `r` checks, and `b` is their sum `n + r`. At
+`r = 3` they are `7, 4, 3` and `b = 10`.
+
+`Phi_d` is the `d`-th cyclotomic polynomial: `Phi_1(x) = x - 1`,
+`Phi_2(x) = x + 1`, `Phi_3(x) = x^2 + x + 1`, `Phi_6(x) = x^2 - x + 1`, and
+`x^6 - 1 = Phi_1 Phi_2 Phi_3 Phi_6`.
+
+Two inequalities are used several times.
+
+**(A)** `2^r >= r^2` for `r >= 4`. It holds at 4 (16 = 16). If it holds at
+`r >= 4` then `2^(r+1) >= 2r^2 >= (r+1)^2`, because `r^2 >= 2r + 1` for
+`r >= 3`.
+
+**(B)** `k >= 2r + 2` for `r >= 4`. At 4, `k = 11 >= 10`. Passing from `r` to
+`r + 1` raises `k` by `2^r - 1 >= 15` and `2r + 2` by 2.
+
+## 1. The five identities, and where each holds
+
+At `r = 3` the number `10^6 - 1 = 999999` splits as `9 x 11 x 111 x 91`, and
+
+    Phi_1(10) =   9 = r^2
+    Phi_2(10) =  11 = n + k
+    Phi_3(10) = 111 = r (2^k + n r)       = 3 x 37
+    Phi_6(10) =  91 = n (2n - 1)          = 7 x 13
+    999999 / 7 = 142857 = r^3 (n + k)(2n - 1)(2^k + n r) = 27 x 11 x 13 x 37.
+
+**Theorem 1.** For a positive integer `r`, with `n`, `k`, `b` as above:
+
+1. `Phi_1(b) = r^2` holds exactly for `r = 1, 2, 3`.
+2. `Phi_2(b) = n + k` holds exactly for `r = 3`.
+3. `Phi_3(b) = r (2^k + n r)` holds exactly for `r = 3`.
+4. `Phi_6(b) = n (2n - 1)` holds exactly for `r = 3`.
+5. `(b^(n-1) - 1) / n = r^3 (n + k)(2n - 1)(2^k + n r)` holds exactly for `r = 3`.
+
+Nothing is assumed about `r` or `n` being prime. [4a, 4b, 4c, 4d]
+
+*Proof of 1.* `b - 1 = 2^r + r - 2`, so the identity says `2^r = r^2 - r + 2`.
+That is `2 = 2` at 1, `4 = 4` at 2, `8 = 8` at 3 and `16 = 14` at 4. For
+`r >= 4`, (A) gives `2^r >= r^2 > r^2 - r + 2`.
+
+*Proof of 2.* `b + 1 = 2^r + r` and `n + k = 2n - r = 2^(r+1) - 2 - r`. They
+are equal exactly when `2^r = 2r + 2`, that is `2^(r-1) = r + 1`. This reads
+`1 = 2`, `2 = 3`, `4 = 4` at `r = 1, 2, 3`. At 4 it reads `8 = 5`, and from
+there the left side doubles while the right side grows by one.
+
+*Proof of 4.* With `b = n + r`,
+
+    b^2 - b + 1 = n^2 + 2nr + r^2 - n - r + 1,     n(2n - 1) = 2n^2 - n,
+
+so the identity says `n (n - 2r) = r^2 - r + 1`. At `r = 1, 2, 3` this reads
+`-1 = 1`, `-3 = 3`, `7 = 7`. For `r >= 4`: `n - 2r = 2^r - 1 - 2r` is 7 at
+`r = 4` and grows after that, and `n >= r^2 - 1` by (A); so
+`n (n - 2r) >= 7r^2 - 7 > r^2 - r + 1`.
+
+*Proof of 3.* At `r = 1, 2, 3` the two sides are `7` and `2`, `31` and `16`,
+`111` and `111`. For `r >= 4`, since `r <= 2^r` we have
+`b + 1 = 2^r + r <= 2^(r+1)`, and by (B) `2^k >= 2^(2r+2) = (2^(r+1))^2`. So
+
+    b^2 + b + 1 < (b + 1)^2 <= 2^k < r (2^k + n r).
+
+*Proof of 5.* At `r = 1` the left side is `(2^0 - 1)/1 = 0` and the right
+side is `1 x 1 x 1 x 2 = 2`. At `r = 2` they are `(5^2 - 1)/3 = 8` and
+`8 x 4 x 5 x 8 = 1280`. At `r = 3` they are `142857` and
+`27 x 11 x 13 x 37 = 142857`.
+
+Let `r >= 4`. Since `b > n`, `b^(n-1) - n b^(n-2) = b^(n-2)(b - n) >= 1`, so
+the left side is at least `b^(n-2) > 2^(r(n-2))`.
+
+For the right side: `r <= 2^(r/2)` for `r >= 4`, so `r^3 <= 2^(3r/2)`. Both
+`n + k` and `2n - 1` are below `2^(r+1)`. And `n r < 2^r x 2^(r/2) = 2^(3r/2)
+<= 2^k` by (B), so `2^k + n r < 2^(k+1) = 2^(n-r+1)`. Multiplying, the right
+side is below `2^(n + 5r/2 + 3)`.
+
+It remains that `r(n - 2) >= n + 5r/2 + 3`, that is `(r - 1) n >= 9r/2 + 3`.
+With `n >= 15` this needs `15(r - 1) >= 9r/2 + 3`, true for `r >= 2`. So the
+left side exceeds the right side for every `r >= 4`. ∎
+
+**What changed from the first version.** The first version stated the result
+for the values of `r` for which `2^r - 1` is prime and `b` is a primitive root
+modulo it, and used, for the third factor, only that a prime `r` dividing
+`Phi_3(b)` must divide 3. That weaker condition has a composite solution,
+`r = 57` [4-twin]. Stated as full equalities, each of items 2 to 5 already
+forces `r = 3` on its own, for every positive integer.
+
+**What it does and does not say.** The five expressions on the right were
+chosen by looking at 142857. Theorem 1 says that, once those expressions are
+fixed, `r = 3` is the only place they are met. It does not say that no other
+family of expressions would fit some other number: `verify_lens.py` item
+6-twin lists fourteen numbers between 100000 and 200000 whose prime-power
+blocks can all be read as expressions in `7, 4, 3`.
+
+The members of the family with fewer divisors have a smaller scene. At `r = 2`
+(`n = 3`, `b = 5`) the period of `1/3` is 2, so there are only `Phi_1(5) = 4`
+and `Phi_2(5) = 6`, and no `Phi_3` or `Phi_6` for items 3 and 4 to be about
+[5-scene]. Items 3 and 4 as written above are equalities between integers and
+are false there; the point is that at `r = 2` they are not statements about
+the expansion at all.
+
+## 2. The two halves
+
+**Theorem 2.** Let `n >= 3` and `b >= 2` have no common factor, let the period
+`m` of `1/n` in base `b` be even, and suppose `b^(m/2) = -1 (mod n)`. Write
+`H = b^(m/2)` and `Q = (H + 1)/n`. Then the repeating block has first half
+`Q - 1` and second half `H - Q`, and
+
+    first + second  = H - 1                     (the block of m/2 top digits)
+    second - first  = (n - 2) Q
+    1/n - (Q - 1)/(H - 1) = (n - 2) / (n (H - 1)).
+
+[7a, 7b, 7d]
+
+*Proof.* The block is `(H^2 - 1)/n = (H - 1) Q = (Q - 1) H + (H - Q)`. Since
+`1 <= Q <= H`, the number `H - Q` lies in `0 .. H - 1`, so this is the
+division of the block by `H`: the first half is `Q - 1` and the second is
+`H - Q`. Their sum is `H - 1`. Their difference is `H - 2Q + 1 = nQ - 2Q`,
+because `nQ = H + 1`. Finally
+`(H - 1) - n(Q - 1) = H - 1 - (H + 1) + n = n - 2`. ∎
+
+At `n = 7`, `b = 10`: `Q = 143 = 11 x 13`, `142 + 857 = 999`,
+`857 - 142 = 5 x 143`, `1/7 - 142/999 = 5/6993`. The 5 is `n - 2` in both
+places. The first version read it as half the base. It is that too, but only
+here: `n - 2 = b/2` means `n = r + 4`, that is `2^r = r + 5`, which reads
+`2 = 6`, `4 = 7`, `8 = 8` at `r = 1, 2, 3` and fails from 4 on, where
+`2^r >= 16 > r + 5` and the gap widens [7c]. The same theorem gives, for
+`1/13`, `923 - 076 = 847 = 11 x 77`.
+
+## 3. The prism
+
+Let `a_0, ..., a_(m-1)` be one period of integers, read cyclically. For each
+divisor `d` of `m` let
+
+    c_d(j) = sum of e x mu(d/e) over the common divisors e of d and j,
+
+which is the sum of `z^j` over the primitive `d`-th roots of unity `z` (a
+Ramanujan sum; it is an integer). **Channel `d` at origin `o`** is
+
+    C_d(o) = sum over j of c_d(j) a_(o+j).
+
+For `m = 6` the four coefficient rows are `1 1 1 1 1 1`, `1 -1 1 -1 1 -1`,
+`2 -1 -1 2 -1 -1`, `2 1 -1 -2 -1 1`. These are the four integer return
+polynomials `A1, A2, A3, A6` of the author's prismatic normalization.
+
+**3.1.** The channels sum to `m` times the value at the origin, each
+annihilates every other, and each applied twice is `m` times itself.
+*Proof.* Summing `z^j` over all `m`-th roots of unity gives `m` when `m`
+divides `j` and 0 otherwise; the other two are the orthogonality of the same
+sums. [engine selftest, every period up to 36]
+
+**3.2. Silence is divisibility.** Channel `d` is zero at every origin exactly
+when `Phi_d(x)` divides `A(x) = a_0 + a_1 x + ... + a_(m-1) x^(m-1)`, and then
+the quotient has integer coefficients.
+*Proof.* Since `z^m = 1`, `sum_j z^j a_(o+j) = z^(-o) A(z)`, so
+`C_d(o) = sum over primitive z of z^(-o) A(z)`. If every `A(z)` is 0 the
+channel is silent. Conversely, the equations `C_d(o) = 0` for `o = 0, ...,
+phi(d) - 1` are a Vandermonde system in the distinct numbers `1/z`, which
+forces every `A(z) = 0`. `Phi_d` is the minimal polynomial of each such `z`,
+so it divides `A`; it is monic, so the quotient is integral. ∎
+The same holds for the polynomial read in the other direction,
+`a_0 x^(m-1) + ... + a_(m-1)`, because the primitive roots are closed under
+inversion. That one is the *digit polynomial*: its value at `x = b` is the
+block. [engine selftest: the fast test against every origin]
+
+**3.3. A silent channel is a factor written in the digits.** If channel
+`d > 1` of the digits of `1/n` in base `b` is silent, then `Phi_d(b)` divides
+the block, and the division is visible without carrying: for `1/7`,
+
+    x^5 + 4x^4 + 2x^3 + 8x^2 + 5x + 7 = (x^2 + x + 1)(x^3 + 3x^2 - 2x + 7),
+
+and at `x = 10` this is `142857 = 111 x 1287`. [11a] The factor 11 is in
+142857 as well, but `x + 1` does not divide the digit polynomial: it leaves
+`-11`, which is what channel 2 sounds [11b].
+
+**3.4. Complementary halves silence half the channels.** If `m` is even and
+`a_j + a_(j+m/2) = b - 1` for every `j`, then channel `d` is silent for every
+`d > 1` dividing `m/2`.
+*Proof.* For `z^m = 1`, `sum_j a_(j+m/2) z^j = z^(m/2) A(z)`, so
+`(1 + z^(m/2)) A(z) = (b - 1)(1 + z + ... + z^(m-1)) = 0` when `z` is not 1.
+If the order of `z` divides `m/2` then `z^(m/2) = 1` and `2 A(z) = 0`. ∎
+For `1/7` this is channel 3. The converse is false: `1/39 = 0.(025641)` has no
+complementary halves and channels 2 and 3 are both silent, with
+`25641 = (x + 1)(x^2 + x + 1)(2x + 1)` at `x = 10` [engine selftest].
+
+**3.5. For a prime modulus the top channel always sounds.** Let `p` be a
+prime not dividing `b` and `m > 1` the period of `1/p`. Then channel `m` is
+not silent.
+*Proof.* For a proper divisor `e` of `m`, `p` does not divide `b^e - 1`,
+hence not `Phi_e(b)`. So the power of `p` in `b^m - 1` is the power of `p` in
+`Phi_m(b)`, which is at least one, and the block `(b^m - 1)/p` has one power
+fewer. Thus `Phi_m(b)` does not divide the block, and by 3.3 the channel is
+not silent. ∎
+Whether a composite modulus can have a silent top channel is open here: none
+was found among the moduli up to 4000 in base 10 and base 2, nor up to 150 in
+any base up to 12.
+
+**3.6. The signature of a move.** Let a permutation of finitely many items
+return after `m` steps. The rank of channel `d` on the items is
+`phi(d)` times the number of cycles whose length `d` divides.
+*Proof.* On one cycle of length `L` the move satisfies `x^L - 1`, the product
+of `Phi_e` over `e` dividing `L`, each occurring once with dimension
+`phi(e)`. ∎ [engine selftest: against the trace of the channel, six cycle
+types]
+
+## 4. A theorem that is not ours
+
+For a prime `p = 3 (mod 4)`, `p > 3`, and a base `b` whose powers give every
+non-zero remainder modulo `p`, the alternating sum of the digits of one
+period of `1/p` is, up to sign, `(b + 1) h`, where `h` is the class number of
+the quadratic field of discriminant `-p`. This is due to K. Girstmair
+(*A "popular" class number formula*, American Mathematical Monthly 101, 1994;
+and, for the general statement about class number factors, *The digits of 1/p
+in connection with class number factors*, Acta Arithmetica 67 (1994), no. 4,
+381-386). It is not proved here. It is checked for 176 primes in
+seven bases [11d], and it is why channel 2 of `1/7` is 11: the factor
+`Phi_2(10) = 11` of 142857, times `h(-7) = 1`. For `1/23` the same channel
+sounds `33 = 11 x 3`.
+
+## 5. What is counted, not proved
+
+The action-side table (`action_side.py`) is an exhaustive count over a finite
+set: fifteen words, fifteen readers, twenty-eight forms and what is built from
+them. It is exact because it is complete, not because of an argument. Its
+conclusions are stated there with their twins, including the one that limits
+it: the numbers `1 : 4 : 2 : 8` are the same for every six-step cycle of six
+things, so they do not single out the remainder order of `1/7`; and continuing
+them to `5, 7` is one of four available continuations.
