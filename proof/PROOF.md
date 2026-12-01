@@ -207,13 +207,42 @@ Whether a composite modulus can have a silent top channel is open here: none
 was found among the moduli up to 4000 in base 10 and base 2, nor up to 150 in
 any base up to 12.
 
-**3.6. The signature of a move.** Let a permutation of finitely many items
+**3.6. Silence belongs to the walk.** Let `r_0 = 1, r_1, ...` be the
+remainders of the long division of 1 by `n` in base `b`, and `a_0, a_1, ...`
+the digits, so that `b r_j = a_j n + r_(j+1)`. For every divisor `d > 1` of
+the period, channel `d` of the remainders is silent exactly when channel `d`
+of the digits is.
+*Proof.* Multiply the division step by `z^j` and sum over one period, for
+`z^m = 1`. Since the remainders repeat, `sum_j r_(j+1) z^j = R(z)/z`, where
+`R` is the polynomial of the remainders. So `(b - 1/z) R(z) = n A(z)`. As
+`1/z` has absolute value 1 and `b >= 2`, the factor `b - 1/z` is not zero;
+so `A(z) = 0` exactly when `R(z) = 0`, and 3.2 applies to both. ∎
+For `1/7` the remainders are `1 3 2 6 4 5` and channel 3 gives
+`2 - 3 - 2 + 12 - 4 - 5 = 0`. So a silent channel is a property of the order
+in which the remainders are visited, the same order `action_side.py` reads as
+a move. It does not depend on which numerals stand for the digits. Channel 1
+is excluded for the reason the proof shows: at `z = 1` the identity reads
+`(b - 1)` x (sum of remainders) `= n` x (sum of digits), and neither is zero.
+[engine selftest]
+
+For a prime `p` whose expansion has full period, the silent channels are
+exactly the divisors above 1 of `(p - 1)/2`. That they are silent is 3.4. That
+no other channel is silent is equivalent to the classical fact that a certain
+character sum (a generalized Bernoulli number of an odd character) does not
+vanish; it is not proved here, and is computed for every base up to 12 and
+every such prime up to 150. When the period is not full, further channels can
+fall silent: for `1/277` in base 10 the period is 69 and channel 3 is silent.
+What that says about 277 is open here.
+
+**3.7. The signature of a move.** Let a permutation of finitely many items
 return after `m` steps. The rank of channel `d` on the items is
 `phi(d)` times the number of cycles whose length `d` divides.
 *Proof.* On one cycle of length `L` the move satisfies `x^L - 1`, the product
 of `Phi_e` over `e` dividing `L`, each occurring once with dimension
 `phi(e)`. ∎ [engine selftest: against the trace of the channel, six cycle
 types]
+
+(The front page and `CHECKED.md` cite this as "the signature rule".)
 
 ## 4. A theorem that is not ours
 

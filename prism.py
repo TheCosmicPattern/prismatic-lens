@@ -768,6 +768,18 @@ def selftest() -> int:
                for d in divisors(order(b, n) // 2) if d > 1))
     expect("a silent channel d > 1 means Phi_d(b) divides the block",
            all(h["divides_block"] for b, n in small for h in harmonics(b, n) if h["silent"] and h["d"] > 1))
+    expect("the remainders have exactly the silent channels the digits have: silence belongs to the walk, not to the "
+           "numerals (for 1/7 the remainders 1 3 2 6 4 5 give 2x1 - 3 - 2 + 2x6 - 4 - 5 = 0 in channel 3)",
+           all(silent(scene(b, n)["digits"], d) == silent(scene(b, n)["orbit"], d)
+               for b, n in small for d in divisors(order(b, n)) if d > 1)
+           and 2 * 1 - 3 - 2 + 2 * 6 - 4 - 5 == 0)
+    expect("twin: channel 1 is the exception, as the proof says it must be: neither is ever silent there, and the two "
+           "sums differ (27 for the digits of 1/7, 21 for its remainders)",
+           sum(scene(10, 7)["digits"]) == 27 and sum(scene(10, 7)["orbit"]) == 21)
+    expect("for a full-period prime p the silent channels are exactly the divisors above 1 of (p - 1)/2 "
+           "(computed for every base up to 12 and prime up to 150; one half is proved, the other is a classical theorem)",
+           all(_silent_set(b, n) == [d for d in divisors((n - 1) // 2) if d > 1]
+               for b, n in small if is_prime(n) and n > 2 and order(b, n) == n - 1))
     expect("for a prime modulus the top channel (d = the period) always sounds",
            all(not silent(scene(b, n)["digits"], order(b, n)) for b, n in small if is_prime(n) and order(b, n) > 1))
     expect("twin: for a composite modulus it need not: 1/39 = 0.(025641) in base 10 has no complementary halves, "
