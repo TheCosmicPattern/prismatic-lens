@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import os
 import sys
 from math import gcd
 
@@ -493,6 +494,8 @@ def track(x: int, b: int) -> list[int]:
 RULES = {
     "period":       ("a(n) = order of b modulo n, or 0 when b and n share a factor, n = 1, 2, 3, ...",
                      lambda b, k: [0 if n == 1 else order(b, n) for n in range(1, k + 1)]),
+    "period-coprime": ("a(n) = order of b modulo n, for n coprime to b, n >= 2 (the period of 1/n)",
+                     lambda b, k: [order(b, n) for n in _coprime_from(b, k)]),
     "cyclotomic":   ("a(d) = Phi_d(b), d = 1, 2, 3, ...",
                      lambda b, k: [cyclotomic(d, b) for d in range(1, k + 1)]),
     "full-period":  ("primes p whose expansion 1/p in base b has the longest possible period, p - 1",
@@ -642,8 +645,26 @@ def lookup(terms: list[int], catalogue: list[tuple[str, str]]) -> list[str]:
     return [a for a, row in catalogue if needle in row]
 
 
+def long_terms(entries: str, a: str) -> list[int] | None:
+    """The long list of terms of a catalogued sequence, from its b-file in a
+    local copy of the OEIS data repository (github.com/oeis/oeisdata): the
+    file files/Axxx/bNNNNNN.txt, lines of 'index value'. None when the
+    sequence has no such file there. The term dump lists a few dozen terms of
+    each sequence; a b-file can hold thousands."""
+    path = os.path.join(entries, "files", a[:4], "b" + a[1:] + ".txt")
+    if not os.path.isfile(path):
+        return None
+    out = []
+    with open(path, "rt", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) >= 2 and not parts[0].startswith("#") and parts[1].lstrip("-").isdigit():
+                out.append(int(parts[1]))
+    return out
+
+
 def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10,
-             skips: tuple[int, ...] = (0, 1, 2, 3)) -> list[dict]:
+             skips: tuple[int, ...] = (0, 1, 2, 3), extend=None) -> list[dict]:
     """Every catalogued sequence that contains a run of `probe` of our terms,
     compared with ours term by term for as far as both go.
 
@@ -653,6 +674,13 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
     then laid beside our terms: `agree` counts the terms that match from the
     start of the probe, `overlap` is how many could be compared, and
     `differs_at` is the index in OUR list of the first disagreement, or None.
+
+    `extend`, when given, is a function from an A-number to that sequence's
+    long list of terms (or None). The comparison then runs against the long
+    list, which is what tells a sequence from a look-alike: a run of ten small
+    numbers is shared by hundreds of unrelated sequences. `source` records
+    which list was used, and `theirs_at` what their term was at the first
+    disagreement.
     """
     out: dict[str, dict] = {}
     for skip in skips:
@@ -664,34 +692,101 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
             if a in out or needle not in row:
                 continue
             theirs = [int(x) for x in row.strip(",").split(",") if x.lstrip("-").isdigit()]
+            source = "listed"
+            longer = extend(a) if extend else None
+            if longer and len(longer) > len(theirs) and any(
+                    longer[i:i + probe] == run for i in range(len(longer) - probe + 1)):
+                theirs, source = longer, "long"
             at = next(i for i in range(len(theirs) - probe + 1) if theirs[i:i + probe] == run)
-            agree, differs = 0, None
+            agree, differs, theirs_at = 0, None, None
             for j in range(min(len(terms) - skip, len(theirs) - at)):
                 if terms[skip + j] != theirs[at + j]:
-                    differs = skip + j
+                    differs, theirs_at = skip + j, theirs[at + j]
                     break
                 agree += 1
-            out[a] = {"a": a, "skip": skip, "agree": agree, "differs_at": differs,
-                      "overlap": min(len(terms) - skip, len(theirs) - at)}
+            out[a] = {"a": a, "skip": skip, "at": at, "agree": agree, "differs_at": differs, "theirs_at": theirs_at,
+                      "overlap": min(len(terms) - skip, len(theirs) - at), "source": source}
     return sorted(out.values(), key=lambda h: (h["differs_at"] is not None, -h["agree"]))
 
 
-def verdict(hits: list[dict], enough: int = 20) -> str:
-    """AGREES, AGREES_BRIEFLY, DIFFERENT, AMBIGUOUS or ABSENT.
+def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, slack: int = 3) -> str:
+    """CONSTANT, AGREES, UNDECIDED or ABSENT.
 
-    AGREES means every term that could be compared matched, twenty or more
-    of them. It does not mean the two sequences are the same: two different
-    definitions can agree for longer than a catalogue lists terms."""
+    CONSTANT   our terms are all one value: the rule says nothing in this
+               base, and a constant run is in thousands of sequences.
+    AGREES     some catalogued sequence matches every term that could be
+               compared, `enough` or more of them. It still does not mean the
+               two are the same sequence; it means no difference was found in
+               that many terms.
+    UNDECIDED  a catalogued sequence lines up with ours from its own start
+               and matches as far as its terms go, but that is fewer than
+               `enough` terms. More of its terms are needed (pass --entries).
+    ABSENT     no catalogued sequence is found to be this one: every one that
+               lines up with ours goes on to differ, or none shares a run at
+               all. The nearest one is a look-alike, reported with where it
+               parts.
+
+    Lining up matters. Each rule here starts at its natural first index, so a
+    catalogued sequence that IS the rule starts within a few terms of where
+    ours does (`slack`). When our opening run turns up only deep inside a
+    catalogued sequence, at the tail of its listed terms, that sequence has
+    earlier terms ours has no counterpart for: it is not the same sequence
+    from the start, and a short tail match of small numbers is what chance
+    produces. Such a hit counts toward AGREES only if it then agrees on
+    `enough` terms; it never makes a verdict UNDECIDED."""
+    if terms is not None and len(set(terms)) <= 1:
+        return "CONSTANT"
     same = [h for h in hits if h["differs_at"] is None]
-    if not hits:
-        return "ABSENT"
-    if len(same) > 12:
-        return "AMBIGUOUS"
-    if any(h["agree"] >= enough for h in same):
+    strong = [h for h in same if h["agree"] >= enough
+              and not (terms is not None and says_little(terms, h["skip"], h["agree"]))]
+    if any(not h.get("tied") for h in strong):
         return "AGREES"
-    if same:
-        return "AGREES_BRIEFLY"
-    return "DIFFERENT"
+    if strong:
+        return "TIED"
+    if any(h["at"] <= slack for h in same):
+        return "UNDECIDED"
+    return "ABSENT"
+
+
+def says_little(terms: list[int], start: int, length: int, bits: int = 40) -> bool:
+    """Whether agreeing with `length` of our terms from `start` says less than
+    `bits` bits. Each term is weighed by how common its value is among our
+    own terms: matching a value that makes up half of them says one bit,
+    matching a value that occurs once in 150 says about seven. Twenty terms
+    of 1s and 2s can be matched by chance somewhere among 400,000 catalogued
+    sequences; twenty distinct primes cannot. Integer arithmetic only: the
+    chance is (product of the counts) / (number of terms)^length."""
+    count: dict[int, int] = {}
+    for t in terms:
+        count[t] = count.get(t, 0) + 1
+    weight = 1
+    for t in terms[start:start + length]:
+        weight *= count[t]
+    return (weight << bits) > len(terms) ** length
+
+
+def mark_ties(per_rule: dict[str, tuple[list[int], list[dict]]], enough: int = 20) -> None:
+    """For one base: `per_rule` maps each rule to (its terms, its hits). When
+    one catalogued sequence matches two rules to the end of its terms, and
+    the two rules' own lists are not the same list, the catalogued terms
+    cannot say which rule it is. Each such hit is given 'tied': the other
+    rules, each with the term at which it parts from this one."""
+    claims: dict[str, list[tuple[str, dict]]] = {}
+    for rule, (_, hits) in per_rule.items():
+        for h in hits:
+            if h["differs_at"] is None and h["agree"] >= enough:
+                claims.setdefault(h["a"], []).append((rule, h))
+    for claimed in claims.values():
+        for rule, h in claimed:
+            mine = per_rule[rule][0]
+            others = []
+            for rule2, _ in claimed:
+                theirs = per_rule[rule2][0]
+                part = next((i for i in range(min(len(mine), len(theirs))) if mine[i] != theirs[i]), None)
+                if rule2 != rule and part is not None:
+                    others.append((rule2, part + 1))
+            if others:
+                h["tied"] = others
 
 
 # --------------------------------------------------------------------------- #
@@ -958,8 +1053,64 @@ def selftest() -> int:
            hits["A900011"]["differs_at"] == 12 and hits["A900011"]["agree"] == 11)
     expect("the verdict on those is AGREES, because one agrees on twenty terms or more",
            verdict(list(hits.values())) == "AGREES")
-    expect("twin: with only the differing one in the catalogue the verdict is DIFFERENT",
-           verdict(confront(ours, cat2[1:2], probe=8)) == "DIFFERENT")
+    expect("twin: with only the differing one in the catalogue the verdict is ABSENT, and the look-alike is kept "
+           "with where it parts and what it had there",
+           verdict(confront(ours, cat2[1:2], probe=8)) == "ABSENT"
+           and confront(ours, cat2[1:2], probe=8)[0]["theirs_at"] == 99)
+    short = [("A900020", "," + ",".join(str(3 * i + 1) for i in range(14)) + ",")]
+    mine = [3 * i + 1 for i in range(80)]
+    drifts = {"A900020": [3 * i + 1 for i in range(40)] + [0] * 40}
+    holds = {"A900020": [3 * i + 1 for i in range(80)]}
+    expect("a catalogued sequence that lists only fourteen terms, all matching, decides nothing: UNDECIDED",
+           verdict(confront(mine, short), terms=mine) == "UNDECIDED" and confront(mine, short)[0]["agree"] == 14)
+    expect("laid against its long list it is decided: AGREES on all 80 when the long list holds",
+           verdict(confront(mine, short, extend=holds.get), terms=mine) == "AGREES"
+           and confront(mine, short, extend=holds.get)[0]["source"] == "long")
+    expect("twin: and ABSENT when the long list parts at term 41, which fourteen listed terms could never show",
+           verdict(confront(mine, short, extend=drifts.get), terms=mine) == "ABSENT"
+           and confront(mine, short, extend=drifts.get)[0]["differs_at"] == 40)
+    tail = [("A900021", "," + ",".join(["7", "7", "9", "2", "8", "8", "1", "5"] + [str(3 * i + 1) for i in range(14)]) + ",")]
+    expect("our opening run found only at the tail of a catalogued sequence's terms, after eight terms ours has no "
+           "counterpart for, is not that sequence from its start: ABSENT, not UNDECIDED",
+           confront(mine, tail)[0]["at"] == 8 and confront(mine, tail)[0]["differs_at"] is None
+           and verdict(confront(mine, tail), terms=mine) == "ABSENT")
+    expect("twin: the same fourteen terms at the start of a catalogued sequence leave it UNDECIDED, as above",
+           confront(mine, short)[0]["at"] == 0 and verdict(confront(mine, short), terms=mine) == "UNDECIDED")
+    ones_twos = [1, 1, 2, 1, 1, 1, 2, 1, 1, 2] * 15
+    primes_150 = _take(10, 150, lambda q: True)
+    expect("weighing agreement by what it says: twenty of our terms that are all 1s and 2s say fewer than 40 bits; "
+           "twenty distinct primes say far more",
+           says_little(ones_twos, 0, 20) and not says_little(primes_150, 0, 20))
+    plain_cat = [("A900030", "," + ",".join(map(str, ones_twos[:40])) + ",")]
+    expect("so a catalogued sequence matching forty 1s and 2s is not called AGREES: it is UNDECIDED",
+           confront(ones_twos, plain_cat)[0]["agree"] == 40
+           and verdict(confront(ones_twos, plain_cat), terms=ones_twos) == "UNDECIDED")
+    rule_x = primes_150
+    rule_y = primes_150[:60] + [q + 2 for q in primes_150[60:]]                # parts from rule_x at term 61
+    listed = [("A900040", "," + ",".join(map(str, primes_150[:45])) + ",")]    # lists 45 terms: before they part
+    per = {"x": (rule_x, confront(rule_x, listed)), "y": (rule_y, confront(rule_y, listed))}
+    mark_ties(per)
+    expect("one catalogued sequence matching two rules that part beyond its listed terms is TIED for both, "
+           "with the term at which they part",
+           verdict(per["x"][1], terms=rule_x) == "TIED" == verdict(per["y"][1], terms=rule_y)
+           and per["x"][1][0]["tied"] == [("y", 61)])
+    longer = {"A900040": primes_150[:120]}
+    per2 = {"x": (rule_x, confront(rule_x, listed, extend=longer.get)),
+            "y": (rule_y, confront(rule_y, listed, extend=longer.get))}
+    mark_ties(per2)
+    expect("twin: with its long list the tie is gone: it AGREES with one rule and is ABSENT for the other, "
+           "which it leaves at term 61",
+           verdict(per2["x"][1], terms=rule_x) == "AGREES" and verdict(per2["y"][1], terms=rule_y) == "ABSENT"
+           and per2["y"][1][0]["differs_at"] == 60)
+    same_list = {"x": (rule_x, confront(rule_x, listed)), "z": (list(rule_x), confront(rule_x, listed))}
+    mark_ties(same_list)
+    expect("twin: two rules that give the same list are not a tie: both AGREE",
+           verdict(same_list["x"][1], terms=rule_x) == "AGREES" == verdict(same_list["z"][1], terms=rule_x))
+    expect("the period over coprime moduli only: in base 10 it begins 1, 6, 1, 2, 6, 16, 18 (n = 3, 7, 9, 11, 13, 17, 19)",
+           generate("period-coprime", 10, 7) == [1, 6, 1, 2, 6, 16, 18])
+    expect("a rule whose terms are all one value is CONSTANT whatever the catalogue holds: it says nothing there",
+           verdict(confront([0] * 50, cat2), terms=[0] * 50) == "CONSTANT"
+           and generate("excluded-digits", 2, 60) == [0] * 60)
     expect("twin: a run found nowhere is ABSENT", verdict(confront([2, 71, 828, 18, 28, 45, 90, 4, 5, 23], cat2)) == "ABSENT")
     print("PASS  every statement holds and every twin fails as it should." if not bad
           else "FAIL  see BROKEN above.")
@@ -995,8 +1146,12 @@ def main(argv=None) -> int:
     sn.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
     sn.add_argument("--names", help="path to your copy of names.gz")
     sn.add_argument("--bases", default="2,3,5,6,7,10,12", help="comma-separated bases")
-    sn.add_argument("--terms", type=int, default=45, help="how many terms to generate")
+    sn.add_argument("--entries", help="path to your copy of the OEIS data repository (the folder holding "
+                                      "seq/ and files/); candidates are then compared against their long term lists")
+    sn.add_argument("--terms", type=int, default=None,
+                    help="how many terms to generate (default 150 with --entries, 45 without)")
     sn.add_argument("--probe", type=int, default=10, help="length of the run searched for")
+    sn.add_argument("--enough", type=int, default=20, help="matching terms needed for AGREES")
     dv = sub.add_parser("diverge", help="where two rules first disagree, in one base")
     dv.add_argument("rule_a", choices=sorted(RULES))
     dv.add_argument("rule_b", choices=sorted(RULES))
@@ -1030,36 +1185,82 @@ def main(argv=None) -> int:
         return 0
     catalogue = load_terms(a.oeis)
     names = load_names(a.names) if a.names else {}
-    print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}")
+    cache: dict[str, list[int] | None] = {}
+
+    def extend(anum: str):
+        if anum not in cache:
+            cache[anum] = long_terms(a.entries, anum)
+        return cache[anum]
+    n_terms = a.terms or (150 if a.entries else 45)
+    print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}; "
+          + ("each candidate is compared against its long term list where the data repository has one"
+             if a.entries else
+             "no --entries given, so each candidate is compared against its few dozen listed terms only"))
+    print(f"terms generated per rule and base: up to {n_terms}; a verdict of AGREES needs {a.enough} matching terms")
     tally: dict[str, int] = {}
     absent: list[tuple[str, int, list[int]]] = []
+    bases = [int(x) for x in a.bases.split(",")]
+    results: dict[tuple[str, int], tuple[list[int], list[dict]]] = {}
+    for b in bases:                       # every rule in a base first, so that ties between rules can be seen
+        per = {}
+        for rule in RULES:
+            terms = generate(rule, b, n_terms)
+            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if a.entries else None)
+                         if len(terms) >= a.probe else [])
+        mark_ties(per, a.enough)
+        for rule in RULES:
+            results[(rule, b)] = per[rule]
     for rule, (definition, _) in RULES.items():
         print(f"\n{rule}: {definition}")
-        for b in [int(x) for x in a.bases.split(",")]:
-            terms = generate(rule, b, a.terms)
-            hits = confront(terms, catalogue, a.probe)
-            v = verdict(hits) if len(terms) >= a.probe else "TOO_FEW_TERMS"
+        for b in bases:
+            terms, hits = results[(rule, b)]
+            v = verdict(hits, a.enough, terms) if len(terms) >= a.probe else "TOO_FEW_TERMS"
             tally[v] = tally.get(v, 0) + 1
             print(f"  base {b:>2}  {v:<12} {', '.join(map(str, terms[:14]))}, ...")
-            if v in ("AGREES", "AGREES_BRIEFLY"):
-                for h in [h for h in hits if h["differs_at"] is None][:3]:
+            same = [h for h in hits if h["differs_at"] is None]
+            strong = [h for h in same if h["agree"] >= a.enough and not says_little(terms, h["skip"], h["agree"])]
+            lined = [h for h in hits if h["at"] <= 3]
+            tails = len(hits) - len(lined)
+            near = max((h for h in lined if h["differs_at"] is not None), key=lambda h: h["agree"], default=None)
+            if v == "CONSTANT":
+                print(f"           every one of the {len(terms)} terms is {terms[0]}: the rule says nothing in this base")
+            elif v == "AGREES":
+                for h in [h for h in strong if not h.get("tied")][:3]:
                     print(f"           {h['a']} agrees on all {h['agree']} terms compared"
                           + (f" (from our term {h['skip'] + 1})" if h["skip"] else "")
-                          + f": {names.get(h['a'], '')[:74]}")
-            elif v == "DIFFERENT":
-                h = hits[0]
-                print(f"           nearest is {h['a']}, which agrees for {h['agree']} terms and then differs "
-                      f"at our term {h['differs_at'] + 1}: {names.get(h['a'], '')[:60]}")
-            elif v == "AMBIGUOUS":
-                print(f"           {len(hits)} sequences contain this run and agree as far as they go: "
-                      f"the terms are too plain to identify one")
+                          + (" against its long list" if h["source"] == "long" else " against its listed terms")
+                          + f": {names.get(h['a'], '')[:66]}")
+            elif v == "TIED":
+                for h in strong[:3]:
+                    other, part = h["tied"][0]
+                    print(f"           {h['a']} matches this rule on all {h['agree']} terms compared, and matches "
+                          f"'{other}' as well, which parts from this rule at term {part}. Its terms end before that, "
+                          f"so they cannot say which of the two it is"
+                          + ("" if a.entries else "; pass --entries, or read its definition")
+                          + f": {names.get(h['a'], '')[:50]}")
+            elif v == "UNDECIDED":
+                cand = [h for h in same if h["at"] <= 3]
+                best = cand[0]
+                print(f"           {len(cand)} catalogued sequence(s) line up with ours from their start and match as far "
+                      f"as their own terms go, the longest for {best['agree']} terms ({best['a']}: "
+                      f"{names.get(best['a'], '')[:50]}): fewer than {a.enough}, so nothing is decided"
+                      + ("" if a.entries else "; pass --entries to compare against long term lists"))
             elif v == "TOO_FEW_TERMS":
                 print(f"           the rule gives {len(terms)} term(s) for this base below its search cap: "
                       f"nothing to look up")
             else:
                 absent.append((rule, b, terms))
-                print(f"           no sequence in this dump contains {a.probe} consecutive terms of it, "
-                      f"starting from any of its first four")
+                if not hits:
+                    print(f"           no catalogued sequence contains {a.probe} consecutive terms of it, "
+                          f"starting from any of its first four")
+                if near is not None:
+                    print(f"           {len(lined)} catalogued sequence(s) line up with ours from their start and every "
+                          f"one goes on to differ. The longest agreement is {near['agree']} terms: {near['a']}, "
+                          f"where our term {near['differs_at'] + 1} is {terms[near['differs_at']]} and its is "
+                          f"{near['theirs_at']}: {names.get(near['a'], '')[:50]}")
+                if tails:
+                    print(f"           {tails} other(s) hold our opening run only deep inside their own terms, "
+                          f"so none of them is this sequence from its start")
     print("\n" + ", ".join(f"{k} {v}" for k, v in sorted(tally.items())))
     if absent:
         first: dict[tuple, tuple[str, int]] = {}
@@ -1073,7 +1274,7 @@ def main(argv=None) -> int:
                 continue
             print(f"  {rule}, base {b}: {RULES[rule][0]}")
             print(f"      {', '.join(map(str, terms[:30]))}")
-    print("\nABSENT and DIFFERENT are statements about this dump and this search, nothing more.")
+    print("\nABSENT and UNDECIDED are statements about this copy of the catalogue and this search, nothing more.")
     return 0
 
 

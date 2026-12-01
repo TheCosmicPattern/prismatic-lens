@@ -75,22 +75,37 @@ Each rule is one sentence and one function. Nothing is fitted to a target.
 
 ```bash
 python3 prism.py rules
-python3 prism.py scan --oeis stripped.gz --names names.gz
+python3 prism.py scan --oeis stripped.gz --names names.gz --entries path/to/oeisdata
 ```
 
-Against the OEIS export of 17 October 2026 (400,379 sequences), eighteen rules in bases 2, 3, 5, 6, 7, 10 and 12 gave 126 sequences:
+`--entries` is optional. It points at a copy of the OEIS data repository, and each candidate is then compared against its long term list (its b-file, often thousands of terms) and not only the few dozen terms the term file lists.
+
+Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), nineteen rules in bases 2, 3, 5, 6, 7, 10 and 12, 150 terms each, gave 133 sequences:
 
 | verdict | count | what it means |
 | :--- | ---: | :--- |
-| `AGREES` | 46 | a catalogued sequence matches on every term that could be compared, twenty or more |
-| `DIFFERENT` | 17 | the nearest catalogued sequence shares an opening run and then differs; the term is given |
-| `AGREES_BRIEFLY` | 8 | matches exist but on too few terms to mean anything |
-| `AMBIGUOUS` | 1 | more than a dozen sequences match; the terms are too plain to identify one |
-| `ABSENT` | 54 | no catalogued sequence contains ten consecutive terms of it |
+| `AGREES` | 50 | a catalogued sequence lines up with ours and matches every term that could be compared, twenty or more, and the match says enough to mean something |
+| `ABSENT` | 80 | no catalogued sequence is found to be this one. Every one that lines up with ours from its start goes on to differ; the nearest is named, with the term where it parts |
+| `TIED` | 2 | one catalogued sequence matches two of our rules, which part from each other beyond where its listed terms end. Its terms cannot say which it is |
+| `CONSTANT` | 1 | every term is the same value: the rule says nothing in that base |
+| `UNDECIDED` | 0 | a catalogued sequence lines up and matches, but on fewer than twenty terms because its own terms run out |
 
-The 46 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).
+### How a verdict is reached, and why
 
-The 54 absent pairs are 42 different lists of terms (two pairs of rules provably or demonstrably give the same list). Those that come from the channels:
+The first pass of this scan searched for a run of ten terms and compared against the listed terms only. Of 126 sequences it left 26 unsettled: 17 "nearest differs", 8 "agrees on too few terms", 1 "too plain to identify". Each of those was a defect of the search, and each defect is now a test the scan applies to every sequence.
+
+| the first pass said | what it was | the test that settles it |
+| :--- | :--- | :--- |
+| 8 agree on too few terms | In every case the match was our opening run turning up at the **tail** of an unrelated sequence's listed terms, after terms ours has no counterpart for, where its terms then ran out. None lines up with ours from its start and survives. All eight are absent. | **Lining up.** A catalogued sequence that is the rule starts within three terms of where ours starts. A run found only deep inside one is not that sequence from its start. |
+| 17 nearest differs | All absent. Four are true look-alikes, catalogued sequences with a neighbouring definition: `half-turn` in bases 6, 7, 12 against "no fourth root" (A040108, A040113, A040125; they part at terms 16, 18, 28) and `odd-period` in base 12 against "a fourth root exists" (A040124; term 15). Two were the rule's own convention: the catalogue lists the order of `b` modulo `n` over coprime `n` only. The other eleven shared ten to seventeen small values with unrelated sequences. | **Weighing.** Agreement counts by what it says: each matched term is weighed by how common its value is among our own terms. Twenty 1s and 2s say little; twenty distinct primes say a great deal. And a sibling rule, `period-coprime`, which meets the catalogue's entries in bases 2, 3, 5, 6, 7 and 10 (A002326, A053446, A050977, A053449, A053450, A002329) and finds none for base 12. |
+| 1 too plain to identify | `excluded-digits` in base 2 is zero for every `n`: a binary expansion of `1/n`, `n ≥ 3`, starts with a 0 and is not all zeros, so both digits occur. | **Constant.** A rule whose terms are all one value is reported as saying nothing. |
+| (46 agree) | One was false. `half-turn` in base 5 "agreed" with A040106 on all 47 of its listed terms. So did `no-fourth-root`. The two rules part at term 54. | **Ties.** When one catalogued sequence matches two rules whose own lists differ, the scan says so and gives the term where they part. Here the entry's definition settles it: A040106 is "primes p such that x^4 = 5 has no solution mod p", so it is `no-fourth-root`, and `half-turn` in base 5 is absent with that look-alike. |
+
+The counts above are from the June copy because that is the one at hand; the first pass, and the names quoted, are from the export of 17 October 2026 (400,379 sequences). A rerun against that export with its long term lists is owed and is recorded in [`CHECKED.md`](CHECKED.md).
+
+The 50 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).
+
+The 80 absent pairs are 68 different lists of terms (two pairs of rules provably or demonstrably give the same list). Those that come from the channels:
 
 | rule | base 10 begins | what it is |
 | :--- | :--- | :--- |
@@ -100,9 +115,9 @@ The 54 absent pairs are 42 different lists of terms (two pairs of rules provably
 | `alternating-sum` | 1, 1, 3, 5, 3, 5, 11, 5, 7, 13, 9, 3, 17, 9, 7, … | the alternating digit sum of 1/p divided by 11, for p = 7, 19, 23, 47, 59, 131, … It is the class number of discriminant −p |
 | `complement` | bases 3, 5, 6, 7, 12 | moduli with complementary halves; catalogued for bases 2 and 10 only |
 
-`hidden-silence`, `all-sounding` and `alternating-sum` are absent from the export in all seven bases. `silent-count` is absent in bases 6, 10 and 12; in the other four its terms are small enough that some catalogued sequence shares its first ten to sixteen and then differs or stops. The four base-10 lists above were also searched for on oeis.org on 1 December 2026 by their opening terms, and each returned no match.
+The first four are absent in all seven bases. The four base-10 lists above were also searched for on oeis.org on 1 December 2026 by their opening terms, and each returned no match.
 
-**What `ABSENT` does not mean.** It does not mean new, and it does not mean interesting. It means absent from the copy searched, under a search for a run of consecutive terms. A sequence can be present under a transformation the search does not try. Whether any of these belongs in the OEIS is a judgement for its editors.
+**What `ABSENT` does not mean.** It does not mean new, and it does not mean interesting. It means that in the copy searched no sequence was found to be this one. A sequence can be present under a transformation the search does not try, as the order of `b` modulo `n` was until the coprime rule was added. Whether any of these belongs in the OEIS is a judgement for its editors.
 
 **Telling a sequence from its look-alike.** Two rules can agree for dozens of terms and then part, and a catalogue lists a few dozen terms. `diverge` compares two rules directly, with no catalogue:
 
@@ -116,7 +131,7 @@ base 10: 'alternating-sum' and 'class-number' agree on all 150 terms compared. T
 base 5: 'half-turn' and 'no-fourth-root' agree for 53 terms and first differ at term 54: 449 against 457.
 ```
 
-The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a prime `p ≡ 3 (mod 4)` whose expansion has full period, the alternating sum of its digits is `(base + 1)` times a class number. The second pair is not the same: the catalogue's entry for the second rule (A040106) lists fewer than 54 terms, so a search by terms cannot see the difference.
+The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a prime `p ≡ 3 (mod 4)` whose expansion has full period, the alternating sum of its digits is `(base + 1)` times a class number. The second pair is not the same, and it is the pair the scan now reports as tied. In the other bases the same two rules part sooner: at term 20 in base 2, 28 in base 3, 33 in base 10.
 
 ## The other side: the same prism on a move
 
