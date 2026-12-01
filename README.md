@@ -20,15 +20,28 @@ python3 prism.py scene 10 7
               Phi_6(10) = 91 = 7 * 13   <- carries the modulus
               product equals 10^6 - 1: True
   complement  10^3 = -1 (mod 7): the second half of the block is the complement of the first; each pair of digits sums to 9: True
+  tableau     1x1  2x1  4x1  5x1  7x1  8x1   (digit x times seen; 0 ordered pairs of positions share a digit)
+  excluded    0 3 6 9   (digits that never occur)
+  separation  1 consecutive digit(s) tell every position apart
+  blocks      of 1: sum 27 = 3 x 9
+  blocks      of 2: sum 99 = 1 x 99
+  blocks      of 3: sum 999 = 1 x 999
+  steps       10 x remainder = digit x 7 + next remainder, at every position: True
 ```
 
-That is the whole of why 1/7 = 0.142857142857… behaves as it does: the block has length 6 because 10 has order 6 modulo 7; `999999` splits into four cyclotomic factors, one for each divisor of 6, and the 7 sits in exactly one of them; and `142 + 857 = 999` because `10^3` is `-1` modulo 7. Any base and any modulus with no common factor work the same way.
+That is the whole of why 1/7 = 0.142857142857… behaves as it does: the block has length 6 because 10 has order 6 modulo 7; `999999` splits into four cyclotomic factors, one for each divisor of 6, and the 7 sits in exactly one of them; and `142 + 857 = 999` because `10^3` is `-1` modulo 7. The last five lines read the same block as a scene: which digits occur and which never do, how many digits it takes to tell one position from another, whether the blocks of each width sum to a multiple of the all-nines value, and that every long-division step recomposes exactly. Any base and any modulus with no common factor work the same way.
 
 ## What it is for
 
-Three things, in order of how much they are worth.
+Four things.
 
-**1. Telling a sequence from its look-alike.** Two integer sequences with different definitions can agree for dozens of terms. A catalogue lists a few dozen terms. So a search by terms can report "already known" for a sequence that is not there. This tool compares two rules directly, as far as you ask:
+**1. Finding a connection nobody asked it for.** One of its rules is "the sum of the digits of the repeating block of 1/n". Laid beside the catalogue, that came back matching two sequences defined by an iterated process that mentions no digits (A179382, A179787). Followed up, it is a theorem with a one-page proof, true in every base: see [`NOTE_reduction_tracks.md`](NOTE_reduction_tracks.md). For base 2 the catalogue already records it (a formula added in May 2026). For base 3 its entry, as exported in October 2026, has no formula at all.
+
+```bash
+python3 prism.py diverge digit-sum reduction-track --base 3
+```
+
+**2. Telling a sequence from its look-alike.** Two integer sequences with different definitions can agree for dozens of terms. A catalogue lists a few dozen terms. So a search by terms can report "already known" for a sequence that is not there. This tool compares two rules directly, as far as you ask:
 
 ```bash
 python3 prism.py diverge half-turn no-fourth-root --base 5
@@ -49,31 +62,40 @@ base 5: 'half-turn' and 'no-fourth-root' agree for 53 terms and first differ at 
 
 All four are in the self-test.
 
-**2. Confronting a rule with the catalogue.** Give it a local copy of the OEIS term dump and it generates each rule's sequence in each base and lays it beside every catalogued sequence that shares a run of ten terms with it:
+**3. Confronting a rule with the catalogue.** Give it a local copy of the OEIS term dump and it generates each rule's sequence in each base and lays it beside every catalogued sequence that shares a run of ten terms with it:
 
 ```bash
 python3 prism.py scan --oeis stripped.gz --names names.gz
 ```
 
-Against the OEIS dump of 17 October 2026 (400,379 sequences), eight rules in bases 2, 3, 5, 6, 7, 10 and 12 gave 56 sequences:
+Against the OEIS dump of 17 October 2026 (400,379 sequences), twelve rules in bases 2, 3, 5, 6, 7, 10 and 12 gave 84 sequences:
 
 | verdict | count | what it means |
 | :--- | ---: | :--- |
-| `AGREES` | 40 | a catalogued sequence matches on every term that could be compared, twenty or more |
-| `DIFFERENT` | 10 | the nearest catalogued sequence shares an opening run and then differs; the term is given |
-| `AGREES_BRIEFLY` | 3 | matches exist but on too few terms to mean anything |
-| `ABSENT` | 3 | no catalogued sequence contains ten consecutive terms of it |
+| `AGREES` | 44 | a catalogued sequence matches on every term that could be compared, twenty or more |
+| `DIFFERENT` | 15 | the nearest catalogued sequence shares an opening run and then differs; the term is given |
+| `AGREES_BRIEFLY` | 6 | matches exist but on too few terms to mean anything |
+| `AMBIGUOUS` | 1 | more than a dozen sequences match; the terms are too plain to identify one |
+| `ABSENT` | 18 | no catalogued sequence contains ten consecutive terms of it |
 
-The 40 are the check that the arithmetic is right: cyclotomic values at each base (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), primes whose decimal period is even (A028416) or odd (A186635).
+The 44 are the check that the arithmetic is right: cyclotomic values at each base (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), primes whose decimal period is even (A028416) or odd (A186635).
 
-The three absent ones: the order of 2 modulo n with 0 where it is undefined, which the catalogue holds under other conventions (A002326, A007733); and the primes for which the order of 6, and of 7, is odd. The catalogue has that last sequence for 2, 3, 5 and 10 (A014663, A385220, A385192, A186635).
+The eighteen absent ones, by rule:
 
-**3. Seeing the structure.** `scene` is a teaching aid. Try `python3 prism.py scene 10 13`, `scene 2 31`, `scene 10 97`.
+- the order of 2 modulo n with 0 where it is undefined, which the catalogue holds under other conventions (A002326, A007733);
+- the primes for which the order of 6, and of 7, is odd; the catalogue has that sequence for 2, 3, 5 and 10 (A014663, A385220, A385192, A186635);
+- the number of digits that never occur in the repeating block of 1/n, in bases 5, 6, 7, 10 and 12;
+- the sum of the digits of the repeating block of 1/n, in bases 5, 6, 7, 10 and 12, and the same five again as the length of the reduction track, which the note above proves is the same sequence.
+
+Here n runs over the integers from 2 with no factor in common with the base. A sequence indexed over all n would not be found by this search.
+
+**4. Seeing the structure.** `scene` is a teaching aid. Try `python3 prism.py scene 10 13`, `scene 2 31`, `scene 10 97`.
 
 ## What the verdicts do not mean
 
 - **`AGREES` is not "the same sequence".** It means every comparable term matched. The table above exists because that is not enough: in base 5 the scan reports `AGREES` with A040106, and `diverge` shows they part at term 54.
-- **`ABSENT` is not "new".** It means absent from the dump you supplied, under a search for ten consecutive terms starting from one of the first four. A sequence can be present under a transformation this search does not try, and an absent sequence may simply be of no interest. The absent ones found so far are siblings of entries that exist for other bases.
+- **`AMBIGUOUS` is a refusal to guess.** A run of ten zeros is in thousands of sequences.
+- **`ABSENT` is not "new".** It means absent from the dump you supplied, under a search for ten consecutive terms starting from one of the first four. A sequence can be present under a transformation this search does not try, and an absent sequence may simply be of no interest. Most of the absent ones found so far are siblings of entries that exist for other bases.
 - **A factor marked "composite, no factor below 200000"** has not been factored further. Primality of anything below 3.3 × 10^24 is proved; above that it is a strong test and says so.
 
 ## The rules

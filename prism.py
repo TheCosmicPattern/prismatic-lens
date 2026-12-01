@@ -12,6 +12,10 @@ base b repeats. `prism` computes, in exact integers:
   the complement    whether the second half of the block is the digit-wise
                     complement of the first, and why
   the orbit         the remainders b^i mod n the digits are read from
+  the alignments    which digits occur and which never do, how many digits
+                    it takes to tell positions apart, and whether the blocks
+                    of each width sum to a multiple of the all-top-digits
+                    value (142 + 857 = 999)
 
 From those it generates integer sequences by declared rules (one rule, one
 sequence, no fitting), and looks each one up in a local copy of the OEIS term
@@ -21,6 +25,7 @@ sequence in that dump does.
     python3 prism.py scene 10 7
     python3 prism.py scan --oeis /path/to/stripped.gz [--names /path/to/names.gz]
     python3 prism.py diverge half-turn no-fourth-root --base 5
+    python3 prism.py diverge digit-sum reduction-track --base 3
     python3 prism.py rules
     python3 prism.py selftest
 
@@ -176,6 +181,54 @@ def scene(b: int, n: int) -> dict:
     }
 
 
+def alignments(b: int, n: int) -> dict:
+    """One period of 1/n in base b, read as a scene.
+
+    The occurrences are the positions of one period. Three views of each
+    position are taken together: its digit, the remainder it is read from,
+    and where it falls in the period. From those:
+
+      tableau     how often each digit occurs
+      excluded    the digits that never occur
+      ties        ordered pairs of distinct positions showing the same digit
+      separation  the least number of consecutive digits that tells every
+                  position apart from every other (read cyclically)
+      blocks      for each proper divisor t of the period, the sum of the
+                  blocks of t digits, and the multiple of b^t - 1 it is, or
+                  None when it is not a multiple. b^t - 1 is the block of t
+                  top digits: the value that stands where zero would after a
+                  complement.
+      steps       each long-division step b * r = digit * n + next r: what
+                  is seen, what it accounts for, and what is carried
+    """
+    s = scene(b, n)
+    m, dg, orb = s["period"], s["digits"], s["orbit"]
+    tableau: dict[int, int] = {}
+    for d in dg:
+        tableau[d] = tableau.get(d, 0) + 1
+    separation = next(w for w in range(1, m + 1)
+                      if len({tuple(dg[(i + j) % m] for j in range(w)) for i in range(m)}) == m)
+    blocks = []
+    for width in divisors(m)[:-1]:
+        total = 0
+        for start in range(0, m, width):
+            value = 0
+            for d in dg[start:start + width]:
+                value = value * b + d
+            total += value
+        top = b ** width - 1
+        blocks.append((width, total, total // top if total % top == 0 else None))
+    return {
+        "tableau": dict(sorted(tableau.items())),
+        "excluded": [d for d in range(b) if d not in tableau],
+        "ties": sum(c * (c - 1) for c in tableau.values()),
+        "separation": separation,
+        "blocks": blocks,
+        "steps": [(orb[i], dg[i], orb[(i + 1) % m]) for i in range(m)],
+        "steps_recompose": all(b * orb[i] == dg[i] * n + orb[(i + 1) % m] for i in range(m)),
+    }
+
+
 def show_scene(s: dict) -> str:
     b, n, m = s["base"], s["modulus"], s["period"]
     L = [f"1/{n} in base {b}",
@@ -198,6 +251,17 @@ def show_scene(s: dict) -> str:
                  f"complement of the first; each pair of digits sums to {b - 1}: {s['halves_sum_to_all_top_digits']}")
     else:
         L.append(f"  complement  -1 is not a power of {b} modulo {n}: the block has no complementary halves")
+    a = alignments(b, n)
+    L.append("  tableau     " + "  ".join(f"{d}x{c}" for d, c in a["tableau"].items())
+             + f"   (digit x times seen; {a['ties']} ordered pairs of positions share a digit)")
+    L.append("  excluded    " + (" ".join(map(str, a["excluded"])) if a["excluded"] else "none")
+             + "   (digits that never occur)")
+    L.append(f"  separation  {a['separation']} consecutive digit(s) tell every position apart")
+    for width, total, k in a["blocks"]:
+        L.append(f"  blocks      of {width}: sum {total} = "
+                 + (f"{k} x {b ** width - 1}" if k is not None
+                    else f"not a multiple of {b ** width - 1}: these blocks do not align"))
+    L.append(f"  steps       {b} x remainder = digit x {n} + next remainder, at every position: {a['steps_recompose']}")
     return "\n".join(L)
 
 
@@ -244,6 +308,21 @@ def has_fourth_root(b: int, q: int) -> bool:
     return pow(b, (q - 1) // gcd(4, q - 1), q) == 1
 
 
+def track(x: int, b: int) -> list[int]:
+    """The reduction track of x in base b: start at 1, and repeatedly add x
+    and then divide out every factor b. Returned up to, not including, the
+    first value that repeats. For x >= 2 with no factor in common with b the
+    track comes back to 1, and its length is the sum of the digits of the
+    repeating block of 1/x in base b. See NOTE_reduction_tracks.md."""
+    out, y = [], 1
+    while y not in out:
+        out.append(y)
+        y += x
+        while y % b == 0:
+            y //= b
+    return out
+
+
 RULES = {
     "period":       ("a(n) = order of b modulo n, or 0 when b and n share a factor, n = 1, 2, 3, ...",
                      lambda b, k: [0 if n == 1 else order(b, n) for n in range(1, k + 1)]),
@@ -259,6 +338,14 @@ RULES = {
                      lambda b, k: _take(b, k, lambda q: q > 2 and not has_fourth_root(b, q))),
     "fourth-root":  ("primes p, not dividing b, for which x^4 = b has a solution modulo p",
                      lambda b, k: _take(b, k, lambda q: has_fourth_root(b, q))),
+    "excluded-digits": ("a(n) = number of digits that never occur in the repeating block of 1/n, n coprime to b, n >= 2",
+                     lambda b, k: [len(alignments(b, n)["excluded"]) for n in _coprime_from(b, k)]),
+    "separation":   ("a(n) = least number of consecutive digits of the repeating block of 1/n that tells every position apart, n coprime to b, n >= 2",
+                     lambda b, k: [alignments(b, n)["separation"] for n in _coprime_from(b, k)]),
+    "digit-sum":    ("a(n) = sum of the digits of the repeating block of 1/n, n coprime to b, n >= 2",
+                     lambda b, k: [sum(scene(b, n)["digits"]) for n in _coprime_from(b, k)]),
+    "reduction-track": ("a(n) = length of the cycle of: start at 1, add n, divide out every factor b, repeat; n coprime to b, n >= 2",
+                     lambda b, k: [len(track(n, b)) for n in _coprime_from(b, k)]),
     "carrier":      ("a(n) = number of divisors d of the period of 1/n whose Phi_d(b) shares a factor with n, n coprime to b",
                      lambda b, k: [len(scene(b, n)["carries_modulus"]) for n in _coprime_from(b, k)]),
 }
@@ -408,6 +495,30 @@ def selftest() -> int:
     expect("lookup finds a run inside a row", lookup([6, 1, 2, 6], cat) == ["A900001"])
     expect("twin: a run that only shares a prefix with a longer number is not found",
            lookup([1, 2, 6], cat) == ["A900001"])
+    expect("the track of 7 in base 3 is 1, 8, 5, 4, 11, 2, and the digits of 1/7 in base 3 are 0 1 0 2 1 2, which sum to 6",
+           track(7, 3) == [1, 8, 5, 4, 11, 2] and scene(3, 7)["digits"] == [0, 1, 0, 2, 1, 2])
+    expect("track length equals the digit sum of the block of 1/n, for every base from 2 to 12 and every coprime n up to 400",
+           all(len(track(n, b)) == sum(scene(b, n)["digits"])
+               for b in range(2, 13) for n in range(2, 401) if gcd(n, b) == 1))
+    expect("twin: it is the digit SUM, not the period: for 1/7 in base 10 the track has 27 steps and the period is 6",
+           len(track(7, 10)) == 27 and scene(10, 7)["period"] == 6)
+    expect("twin: starting the same process without dividing out the base never returns",
+           all((1 + j * 7) != 1 for j in range(1, 500)))
+    a7 = alignments(10, 7)
+    expect("1/7 as a scene: digits 0, 3, 6, 9 never occur; no two positions share a digit; one digit tells positions apart",
+           a7["excluded"] == [0, 3, 6, 9] and a7["ties"] == 0 and a7["separation"] == 1)
+    expect("its blocks align at every width: 27 = 3 x 9, 99 = 1 x 99, 999 = 1 x 999",
+           a7["blocks"] == [(1, 27, 3), (2, 99, 1), (3, 999, 1)])
+    expect("every long-division step recomposes exactly: 10 r = digit x 7 + next r",
+           a7["steps_recompose"] and a7["steps"][0] == (1, 1, 3))
+    a21 = alignments(10, 21)
+    expect("twin: 1/21 = 0.(047619): its halves sum to 666, which is not a multiple of 999, though its pairs still sum to 99",
+           a21["blocks"] == [(1, 27, 3), (2, 99, 1), (3, 666, None)])
+    a101 = alignments(10, 101)
+    expect("twin: 1/101 = 0.(0099) needs two digits to tell positions apart, and four ordered pairs of positions share a digit",
+           a101["separation"] == 2 and a101["ties"] == 4 and a101["excluded"] == [1, 2, 3, 4, 5, 6, 7, 8])
+    expect("1/13 = 0.(076923) excludes 1, 4, 5, 8, the digits of 2/13 = 0.(153846) that it does not share",
+           alignments(10, 13)["excluded"] == [1, 4, 5, 8])
     expect("primality: 2^61 - 1 is prime; 561, 2^67 - 1 and 3215031751 are not",
            is_prime(2 ** 61 - 1) and not is_prime(561) and not is_prime(2 ** 67 - 1)
            and not is_prime(3215031751))
