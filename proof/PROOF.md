@@ -225,7 +225,9 @@ So the top channel is silent exactly when the carries are, and it happens:
 `1/190` and `1/215` in base 7 and `1/665` in base 12, each of period 12, are
 silent in channel 12. A search of bases 2, 3, 5, 6, 7, 10, 12 and every
 modulus below 6000 found five such cases (the other two are `1/5425` in base
-3 and `1/5921` in base 7) and none in base 10. In each, no prime-power part of
+3 and `1/5921` in base 7) and none in base 10. A second search, of base 10
+alone, went to 40000: of the 7,794 moduli there whose prime-power parts all
+have a shorter period, none has a silent top channel. In each, no prime-power part of
 the modulus has the full period alone, as 3.5 requires. The twin: `1/407 =
 1/(11 x 37)` in base 10 meets the same condition and its top channel sounds.
 [engine selftest: the identity for every such modulus up to 150 in every base
