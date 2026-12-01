@@ -159,6 +159,8 @@ def digits(value: int, base: int, width: int) -> list[int]:
 def scene(b: int, n: int) -> dict:
     """Everything this program says about 1/n in base b. Raises ValueError if
     b and n share a factor: then the expansion does not purely repeat."""
+    if b < 2 or n < 2:
+        raise ValueError(f"need a base of at least 2 and a modulus of at least 2 (got base {b}, modulus {n})")
     m = order(b, n)
     if m == 0:
         raise ValueError(f"{b} and {n} share a factor: 1/{n} does not purely repeat in base {b}")
@@ -407,9 +409,15 @@ def show_scene(s: dict) -> str:
             side = f"sounds, {h['channel']}"
             if d == 1:
                 side += "  (the digit sum)"
-        num = f"{h['phi']}" + ("" if h["divides_block"] else "  (the block has only part of it)")
+        num = _short(h["phi"]) + ("" if h["divides_block"] else "  (the block has only part of it)")
         L.append(f"              {d:>4} | {num} | {side}")
     return "\n".join(L)
+
+
+def _short(value: int) -> str:
+    """A number as written, or its first and last twelve digits when it has more than forty."""
+    s = str(value)
+    return s if len(s) <= 40 else f"{s[:12]}...{s[-12:]} ({len(s)} digits)"
 
 
 def _show_poly(c: list[int]) -> str:
@@ -702,6 +710,16 @@ def selftest() -> int:
         expect("twin: a modulus sharing a factor with the base is refused", False)
     except ValueError:
         expect("twin: a modulus sharing a factor with the base is refused", True)
+    def _refused(b, n, word):
+        try:
+            scene(b, n)
+        except ValueError as exc:
+            return word in str(exc)
+        return False
+    expect("twin: base 1, and a modulus of 0, 1 or below, are refused, and for that reason and not for sharing a factor",
+           all(_refused(b, n, "at least 2") for b, n in ((1, 7), (10, 1), (10, 0), (10, -7), (0, 7))))
+    expect("a long number is shown by its ends and its length, a short one whole",
+           _short(10 ** 50 + 7) == "100000000000...000000000007 (51 digits)" and _short(142857) == "142857")
     expect("Phi_d(b) against the polynomials written out: Phi_4(b) = b^2 + 1, Phi_12(b) = b^4 - b^2 + 1",
            all(cyclotomic(4, b) == b * b + 1 and cyclotomic(12, b) == b ** 4 - b * b + 1 for b in range(2, 40)))
     expect("the product of Phi_d(b) over d dividing m is b^m - 1, for b up to 12 and m up to 24",
