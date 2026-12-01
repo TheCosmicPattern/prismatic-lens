@@ -203,9 +203,33 @@ hence not `Phi_e(b)`. So the power of `p` in `b^m - 1` is the power of `p` in
 `Phi_m(b)`, which is at least one, and the block `(b^m - 1)/p` has one power
 fewer. Thus `Phi_m(b)` does not divide the block, and by 3.3 the channel is
 not silent. ∎
-Whether a composite modulus can have a silent top channel is open here: none
-was found among the moduli up to 4000 in base 10 and base 2, nor up to 150 in
-any base up to 12.
+**3.5a. For a composite modulus the top channel is made of carries, and can
+fall silent.** Let `n = n1 n2` with `n1`, `n2` above 1 and coprime, and
+suppose neither `1/n1` nor `1/n2` has, in base `b`, the full period `m` of
+`1/n`. Write `1/n = c1/n1 + c2/n2` modulo 1 and expand the two parts side by
+side: at each position `j` the remainder of the whole is
+
+    r_j / n = x_j / n1 + y_j / n2 - carry_j,
+
+where `x_j`, `y_j` are the remainders of the two parts and `carry_j` is 1 when
+the two fractions add up to one whole or more, and 0 otherwise. Then channel
+`m` of the remainders is exactly `-n` times channel `m` of the carries.
+*Proof.* The sequence `x_j` repeats with a period `m1` that properly divides
+`m`. For a primitive `m`-th root of unity `z`, `z^(m1)` is not 1, so a
+sequence of period `m1` summed against `z^j` over `m` positions is zero: the
+sum equals itself times `z^(m1)`. The same holds for `y_j`. Multiplying the
+displayed identity by `n z^j` and summing leaves `R(z) = -n C(z)`, where `C`
+is the polynomial of the carries; 3.2 turns that into the statement about
+channels. ∎
+So the top channel is silent exactly when the carries are, and it happens:
+`1/190` and `1/215` in base 7 and `1/665` in base 12, each of period 12, are
+silent in channel 12. A search of bases 2, 3, 5, 6, 7, 10, 12 and every
+modulus below 6000 found five such cases (the other two are `1/5425` in base
+3 and `1/5921` in base 7) and none in base 10. In each, no prime-power part of
+the modulus has the full period alone, as 3.5 requires. The twin: `1/407 =
+1/(11 x 37)` in base 10 meets the same condition and its top channel sounds.
+[engine selftest: the identity for every such modulus up to 150 in every base
+up to 12]
 
 **3.6. Silence belongs to the walk.** Let `r_0 = 1, r_1, ...` be the
 remainders of the long division of 1 by `n` in base `b`, and `a_0, a_1, ...`

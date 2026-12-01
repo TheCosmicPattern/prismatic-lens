@@ -563,6 +563,20 @@ def _hidden(b: int, n: int) -> list[int]:
     return [d for d in _silent_set(b, n) if d not in forced]
 
 
+def carries(b: int, n: int, n1: int) -> list[int]:
+    """Split 1/n as c1/n1 + c2/n2 (n = n1 * n2, the parts coprime) and expand
+    both parts in base b side by side. At each position the two partial
+    remainders add up either to less than one whole or to one whole and more;
+    the carry is 1 when it is more. Returns the carries over one period of
+    1/n. Exactly: remainder/n = (part 1) + (part 2) - carry, at each position."""
+    n2 = n // n1
+    if n1 * n2 != n or min(n1, n2) < 2 or gcd(n1, n2) != 1:
+        raise ValueError("need n = n1 * n2 with both parts above 1 and no common factor")
+    c1, c2 = pow(n2, -1, n1), pow(n1, -1, n2)
+    return [1 if (c1 * pow(b, k, n1) % n1) * n2 + (c2 * pow(b, k, n2) % n2) * n1 >= n else 0
+            for k in range(order(b, n))]
+
+
 def class_number(p: int) -> int:
     """Number of reduced primitive forms a x^2 + b xy + c y^2 with
     b^2 - 4ac = -p, for p = 3 (mod 4): the class number of discriminant -p,
@@ -825,8 +839,28 @@ def selftest() -> int:
            "yet channels 2 and 3 are silent, and 25641 = (x+1)(x^2+x+1)(2x+1) at x = 10",
            not _half_turn(10, 39) and _hidden(10, 39) == [2, 3]
            and written_in_digits(written_in_digits([0, 2, 5, 6, 4, 1], 3), 2) == [0, 2, 1])
-    expect("computed, not proved: no composite modulus up to 150 in any base up to 12 has a silent top channel either",
+    expect("no modulus up to 150 in any base up to 12 has a silent top channel",
            all(not silent(scene(b, n)["digits"], order(b, n)) for b, n in small if order(b, n) > 1))
+    expect("but a composite modulus can: 1/190 and 1/215 in base 7 and 1/665 in base 12, each of period 12, are silent "
+           "in channel 12 (found by searching seven bases and every modulus below 6000, which gave five cases)",
+           all(order(b, n) == 12 and silent(scene(b, n)["digits"], 12) for b, n in ((7, 190), (7, 215), (12, 665))))
+    split = [(b, n, q) for b, n in small if len(factor(n)) > 1
+             for q in [min(p ** e for p, e in factor(n).items())]
+             if order(b, q) != order(b, n) and order(b, n // q) != order(b, n)]
+    expect("why: split 1/n into two coprime parts. When neither part alone has the full period, the top channel of the "
+           "remainders is exactly minus n times the top channel of the carries between the two parts",
+           len(split) > 100
+           and all(prism(scene(b, n)["orbit"])[order(b, n)] == [-n * v for v in prism(carries(b, n, q))[order(b, n)]]
+                   for b, n, q in split)
+           and (order(7, 10), order(7, 19)) == (4, 3)
+           and prism(scene(7, 190)["orbit"])[12] == [0] * 12 == prism(carries(7, 190, 10))[12])
+    expect("twin: the condition matters. Split 190 as 2 x 95 instead: 95 has the full period 12 alone, the statement "
+           "does not apply, and those carries are not silent",
+           order(7, 95) == 12 and any(prism(carries(7, 190, 2))[12]))
+    expect("twin: 1/407 = 1/(11 x 37) in base 10 has no part with the full period 6 either, and its top channel sounds: "
+           "there the carries are not silent",
+           (order(10, 407), order(10, 11), order(10, 37)) == (6, 2, 3)
+           and not silent(scene(10, 407)["digits"], 6) and any(prism(carries(10, 407, 11))[6]))
     expect("silence without complementary halves begins, in base 10, at 39, 63, 69, 117, 129",
            generate("hidden-silence", 10, 5) == [39, 63, 69, 117, 129])
     seven = (2, 3, 5, 6, 7, 10, 12)

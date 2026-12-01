@@ -153,7 +153,7 @@ The objects are built from the fifteen non-zero 4-bit words, the data words of t
 | Channel 2 is `(base + 1)` × a class number | Girstmair's theorem, cited; checked here for 176 primes in seven bases |
 | Other cyclic numbers do not read in the 7, 4, 3 scaffold; which cyclic numbers inherit 7, 13, 37 | computed over the ranges stated |
 | The action-side table | exhaustive finite count |
-| Can a composite modulus have a silent top channel? | open; none up to 4000 in bases 2 and 10 |
+| For a composite modulus whose parts each have a shorter period, the top channel is exactly the carries between the parts, and can fall silent: `1/190` in base 7 | proved, §3.5a; five cases found below 6000 in seven bases, none in base 10 |
 | What a hidden silence at a prime (277 in base 10) says about that prime | open |
 
 ## Check it yourself
