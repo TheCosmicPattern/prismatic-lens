@@ -833,6 +833,20 @@ def selftest() -> int:
     a101 = alignments(10, 101)
     expect("twin: 1/101 = 0.(0099) needs two digits to tell positions apart, and four ordered pairs of positions share a digit",
            a101["separation"] == 2 and a101["ties"] == 4 and a101["excluded"] == [1, 2, 3, 4, 5, 6, 7, 8])
+    def _closed(b, n):
+        seen = set(scene(b, n)["digits"])
+        gone = set(range(b)) - seen
+        return all(b - 1 - d in seen for d in seen) and all(b - 1 - d in gone for d in gone)
+    expect("with complementary halves, the digits that occur are closed under d -> (base - 1) - d, and so are the "
+           "digits that never occur: for 1/7 the pairs are 1-8, 4-5, 2-7 that occur and 3-6, 0-9 that never do",
+           all(_closed(b, n) for b, n in small if _half_turn(b, n))
+           and a7["excluded"] == [0, 3, 6, 9] and {9 - d for d in (1, 4, 2)} == {8, 5, 7})
+    expect("for 1/7 the digits that never occur are exactly the multiples of 3, and the complement of the block is a "
+           "multiple of it: 6 x 142857 = 857142",
+           a7["excluded"] == [d for d in range(10) if d % 3 == 0] and 6 * 142857 == 857142 == 999999 - 142857)
+    expect("twin: neither is general. 1/13 never shows 1, 4, 5, 8, which are not the multiples of anything; and 3069, "
+           "the never-shown digits of 1/7 written in the same order, has complement 6930, which is not a multiple of it",
+           alignments(10, 13)["excluded"] == [1, 4, 5, 8] and 9999 - 3069 == 6930 and 6930 % 3069 != 0)
     expect("1/13 = 0.(076923) excludes 1, 4, 5, 8, the digits of 2/13 = 0.(153846) that it does not share",
            alignments(10, 13)["excluded"] == [1, 4, 5, 8])
     expect("primality: 2^61 - 1 is prime; 561, 2^67 - 1 and 3215031751 are not",

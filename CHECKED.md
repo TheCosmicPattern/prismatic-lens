@@ -18,6 +18,8 @@ Checked on `2026-12-01`, Python 3.9.6, against the OEIS export dated 17 October 
 | The action-side table | `python3 action_side.py`; `python3 action_side.py selftest` | The linear map was derived by hand from the move: pair `{1,2}` goes to `{3,6}`, `0010 XOR 1111 = 1101`; `{1,3} → {3,2}`, `0011`; `{1,4} → {3,5}`, `1010`; `{1,5} → {3,1}`, `0010`. The seven signatures were recomputed from the cycle counts by the rule of PROOF §3.7: words `3, 2, 6, 4` from one 3-cycle and two 6-cycles; contacts `19, 16, 2×19, 2×16`; sections `20, 20, 40, 40`. The five lines were derived by hand from ratios modulo 7: doubling sends `1 → 2 → 4 → 1` and `3 → 6 → 5 → 3` (two triangles); multiplying by 6 pairs `1, 6`, `2, 5`, `3, 4`; multiplying by 3 is the division step, whose pairs out of `1, 2, 4` are `13, 26, 45` and out of `3, 5, 6` are `32, 51, 64`. Followed under the move: the two triangles swap, the two threes of division steps swap, the pairs summing to 7 stay. The derivation is in the author's note of 2 September 2026 on the six remainders, read whole. The table agrees with the author's own notes of 3 September 2026, which were read whole. |
 | `1 : 4 : 2 : 8` does not single out 1/7 | `action_side.py selftest` | All six-step cycles of six things are conjugate, so they give the same cycle counts; one other was run. The twin move `(1 2 3)(4 5)` fixes the pair `{4,5}`. |
 
+| The never-shown digits of 1/7 | `python3 prism.py selftest` | `9 − 3 = 6`, `9 − 0 = 9`; `9 − 1 = 8`, `9 − 4 = 5`, `9 − 2 = 7`. `6 × 142857 = 857142`. `9999 − 3069 = 6930`, and `6930 / 3069` is between 2 and 3. For 1/13 the block `076923` never shows 1, 4, 5, 8. |
+
 ## The sequences
 
 | claim | command | by hand |
