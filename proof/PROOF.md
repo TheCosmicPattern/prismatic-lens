@@ -261,6 +261,16 @@ exactly when a cyclotomic polynomial divides, and that one pass in a sheared
 base `b + m h` changes the readings linearly with no carrying. [engine
 selftest]
 
+**Corollary (the set of remainders is enough).** Let `b'` be `b^j` modulo
+`n` with `j` coprime to the period `m`. Then `b'` visits the same remainders
+in a different order, position `k` of the new walk being position `jk` of the
+old, and the silent channels above 1 are the same.
+*Proof.* The polynomial of the new walk at `z` is that of the old walk at
+`z^i`, where `i j = 1` modulo `m`; and `z -> z^i` permutes the primitive
+`d`-th roots of unity for each `d` dividing `m`. ∎
+So for a prime `p`, which channels are silent is a property of `p` and of the
+period alone. That is visible in the one open case below.
+
 For a prime `p` whose expansion has full period, the silent channels are
 exactly the divisors above 1 of `(p - 1)/2`. That they are silent is 3.4. That
 no other channel is silent is equivalent to the classical fact that a certain
@@ -268,7 +278,12 @@ character sum (a generalized Bernoulli number of an odd character) does not
 vanish; it is not proved here, and is computed for every base up to 12 and
 every such prime up to 150. When the period is not full, further channels can
 fall silent: for `1/277` in base 10 the period is 69 and channel 3 is silent.
-What that says about 277 is open here.
+In base 10, 277 is the only prime below 30000 where this happens. The same
+prime shows it in bases 3 (period 69, channel 3), 7 and 12 (period 138,
+channel 6), as the corollary says it must for bases generating the same
+remainders; and below 6000 the primes 73, 313 and 5581 each show it in more
+than one of the bases 2, 3, 5, 6, 7, 12. What it says about those primes is
+open here.
 
 **3.7. The signature of a move.** Let a permutation of finitely many items
 return after `m` steps. The rank of channel `d` on the items is

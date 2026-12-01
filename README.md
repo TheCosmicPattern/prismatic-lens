@@ -154,7 +154,7 @@ The objects are built from the fifteen non-zero 4-bit words, the data words of t
 | Other cyclic numbers do not read in the 7, 4, 3 scaffold; which cyclic numbers inherit 7, 13, 37 | computed over the ranges stated |
 | The action-side table | exhaustive finite count |
 | For a composite modulus whose parts each have a shorter period, the top channel is exactly the carries between the parts, and can fall silent: `1/190` in base 7 | proved, §3.5a; five cases found below 6000 in seven bases, none in base 10 |
-| What a hidden silence at a prime (277 in base 10) says about that prime | open |
+| What a hidden silence at a prime says about that prime. In base 10 the only prime below 30000 with one is 277; it has one in bases 3, 7 and 12 as well, and it is proved that which channels are silent depends only on the prime and the period | open |
 
 ## Check it yourself
 

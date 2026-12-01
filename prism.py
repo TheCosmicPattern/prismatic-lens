@@ -824,6 +824,13 @@ def selftest() -> int:
            "channel 3 for 1/7",
            all(_silent_set(b + h * n, n) == _silent_set(b, n) for b, n, h in sheared)
            and all(_silent_set(b, 7) == [3] for b in (3, 10, 17, 24)))
+    regen = [(b, n, j) for b, n in small if n <= 60 for j in range(2, order(b, n)) if gcd(j, order(b, n)) == 1]
+    expect("more: the silent channels depend only on the set of remainders visited, not on the order of the visit. "
+           "A base that is a power of this one and visits the same remainders has the same silences "
+           "(1/7 in base 5 = 10^5 mod 7 walks 1 5 4 6 2 3 and is silent in channel 3 too)",
+           len(regen) > 500
+           and all(_silent_set(pow(b, j, n) + n, n) == _silent_set(b, n) for b, n, j in regen)
+           and scene(5, 7)["orbit"] == [1, 5, 4, 6, 2, 3] and _silent_set(5, 7) == [3])
     expect("twin: a base that leaves a different remainder walks differently: 1/7 in base 2 has period 3 and no silent channel",
            scene(2, 7)["period"] == 3 and _silent_set(2, 7) == [])
     expect("twin: channel 1 is the exception, as the proof says it must be: neither is ever silent there, and the two "
