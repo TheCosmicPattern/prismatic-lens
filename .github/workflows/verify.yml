@@ -47,6 +47,6 @@ jobs:
       - name: No catalogue data is tracked
         run: |
           set -e
-          bad=$(git ls-files | grep -E '(stripped|names)(\.gz)?$' || true)
+          bad=$(git ls-files | grep -E '((stripped|names)(\.gz)?|b[0-9]{6}\.txt)$' || true)
           if [ -n "$bad" ]; then echo "OEIS data must not be tracked: $bad"; exit 1; fi
           echo "clean"
