@@ -4,11 +4,13 @@ Copyright 2026 TheCosmicPattern
 Licensed under the Apache License, Version 2.0. See LICENSE.
 
 This repository contains no data from the On-Line Encyclopedia of Integer
-Sequences. The `scan` command reads a copy of the OEIS term and name dumps
-that the user obtains from oeis.org and supplies by path. That data is
-governed by the OEIS End-User License (https://oeis.org/LICENSE) and is not
-redistributed here. A-numbers and sequence names are cited in the
-documentation to identify catalogued sequences.
+Sequences. The `scan`, `where` and `residual` commands read a copy of the OEIS
+term and name files that the user obtains from oeis.org and supplies by path,
+and `scan --fetch` asks oeis.org for individual long term lists and keeps them
+in a folder the user names, outside this repository. That data is governed by
+the OEIS End-User License (https://oeis.org/LICENSE) and is not redistributed
+here. A-numbers and sequence names are cited in the documentation to identify
+catalogued sequences.
 
 The theorem relating the alternating digit sum of 1/p to a class number is
 due to K. Girstmair (1994) and is cited, not claimed, in proof/PROOF.md.

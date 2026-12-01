@@ -211,9 +211,16 @@ def selftest() -> int:
            and all(frozenset(T(v) for v in s) in spread for s in spread))
     expect("each word is read as 0 by seven readers and as 1 by eight: 15 = 7 + 8",
            all(sum(1 for r in WORDS if reads(r, w) == 0) == 7 for w in WORDS))
-    expect("so 1, 4, 2, 8 can be continued by one of (5 or 3) and one of (7 or 8): four readings, 142857, 142858, "
-           "142837, 142838. Choosing 5 and 7 is a choice; nothing computed here makes it the only one",
-           {int(f"1428{x}{y}") for x in (5, 3) for y in (7, 8)} == {142857, 142858, 142837, 142838})
+    zeros = {sum(1 for r in WORDS if reads(r, w) == 0) for w in WORDS}
+    ones = {sum(1 for r in WORDS if reads(r, w) == 1) for w in WORDS}
+    per_line = {len(s) for s in spread}
+    firsts = "".join(map(str, t["delta"]))
+    readings = {int(f"{firsts}{x}{y}") for x in (len(spread), *per_line) for y in (*zeros, *ones)}
+    expect("so 1, 4, 2, 8 can be continued by one of the two factors of 15 counted above (5 lines, or 3 words to a line) "
+           "and one of its two parts (7 readers, or 8): four readings, 142857, 142858, 142837, 142838, each built here "
+           "from the counted numbers. Choosing 5 and 7 is a choice; nothing computed here makes it the only one",
+           (len(spread), per_line, zeros, ones) == (5, {3}, {7}, {8})
+           and readings == {142857, 142858, 142837, 142838})
     print("PASS  every statement holds and every twin fails as it should." if not bad else "FAIL  see BROKEN above.")
     return 1 if bad else 0
 

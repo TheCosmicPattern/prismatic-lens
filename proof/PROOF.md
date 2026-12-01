@@ -87,8 +87,8 @@ For the right side: `r <= 2^(r/2)` for `r >= 4`, so `r^3 <= 2^(3r/2)`. Both
 side is below `2^(n + 5r/2 + 3)`.
 
 It remains that `r(n - 2) >= n + 5r/2 + 3`, that is `(r - 1) n >= 9r/2 + 3`.
-With `n >= 15` this needs `15(r - 1) >= 9r/2 + 3`, true for `r >= 2`. So the
-left side exceeds the right side for every `r >= 4`. ∎
+With `n >= 15` it is enough that `15(r - 1) >= 9r/2 + 3`, which holds for
+`r >= 2`. So the left side exceeds the right side for every `r >= 4`. ∎
 
 **What changed from the first version.** The first version stated the result
 for the values of `r` for which `2^r - 1` is prime and `b` is a primitive root
@@ -138,6 +138,26 @@ here: `n - 2 = b/2` means `n = r + 4`, that is `2^r = r + 5`, which reads
 `2 = 6`, `4 = 7`, `8 = 8` at `r = 1, 2, 3` and fails from 4 on, where
 `2^r >= 16 > r + 5` and the gap widens [7c]. The same theorem gives, for
 `1/13`, `923 - 076 = 847 = 11 x 77`.
+
+## 2a. What a cyclic number inherits
+
+**Statement.** Let `p` be a prime whose decimal expansion has full period
+`m = p - 1`, so that its block `(10^m - 1)/p` is a cyclic number. Among the
+primes 3, 7, 11, 13, 37 other than `p` itself, the block is divisible by 3 and
+by 11 always, and by 7, 13 and 37 exactly when 6 divides `m`. [9, 9-why]
+
+*Proof.* Such a `p` is odd and is none of 3, 11, 13, 37, whose periods 1, 2,
+6, 3 are not full. Let `q` be one of the five primes, other than `p`. Since
+`q` is not `p`, it divides the block exactly when it divides `10^m - 1`, that
+is, exactly when the period of `1/q` divides `m`. Those periods are 1 for 3,
+2 for 11, 3 for 37, and 6 for 7 and for 13. As `m = p - 1` is even, 1 and 2
+divide it: 3 and 11 always divide the block. And 7 and 13 divide it exactly
+when 6 divides `m`; so does 37, because 3 dividing an even number is 6
+dividing it. ∎
+
+The first version gave the reason for the 11 as "1 and 2 divide every positive
+integer". The reason is that `m` is even: `1/37` has period 3, and its block
+`027` is not divisible by 11.
 
 ## 3. The prism
 
@@ -203,6 +223,12 @@ hence not `Phi_e(b)`. So the power of `p` in `b^m - 1` is the power of `p` in
 `Phi_m(b)`, which is at least one, and the block `(b^m - 1)/p` has one power
 fewer. Thus `Phi_m(b)` does not divide the block, and by 3.3 the channel is
 not silent. ∎
+The same argument excludes any modulus `n` that has a prime factor `p` whose
+own period is the full period `m` of `1/n`: then `p` divides `Phi_m(b)` and
+no `Phi_e(b)` with `e` a proper divisor of `m`, so the block `(b^m - 1)/n`
+holds a smaller power of `p` than `Phi_m(b)` does, and `Phi_m(b)` does not
+divide it.
+
 **3.5a. For a composite modulus the top channel is made of carries, and can
 fall silent.** Let `n = n1 n2` with `n1`, `n2` above 1 and coprime, and
 suppose neither `1/n1` nor `1/n2` has, in base `b`, the full period `m` of
@@ -224,12 +250,13 @@ channels. ∎
 So the top channel is silent exactly when the carries are, and it happens:
 `1/190` and `1/215` in base 7 and `1/665` in base 12, each of period 12, are
 silent in channel 12. A search of bases 2, 3, 5, 6, 7, 10, 12 and every
-modulus below 6000 found five such cases (the other two are `1/5425` in base
-3 and `1/5921` in base 7) and none in base 10. A second search, of base 10
-alone, went to 40000: of the 7,794 moduli there whose prime-power parts all
-have a shorter period, none has a silent top channel. In each, no prime-power part of
-the modulus has the full period alone, as 3.5 requires. The twin: `1/407 =
-1/(11 x 37)` in base 10 meets the same condition and its top channel sounds.
+modulus below 6000 found five such cases; the other two are `1/5425` in base
+3 and `1/5921` in base 7. In each of the five no prime factor of the modulus
+has the full period by itself, as the remark after 3.5 says must be so. The
+twin: `1/407 = 1/(11 x 37)` in base 10 meets the same condition and its top
+channel sounds. In base 10 there is no case below 40000: of the moduli there
+coprime to 10 with period above 1, 8,001 have a prime factor of full period
+and are excluded by that remark, and the other 7,996 were tested one by one.
 [engine selftest: the identity for every such modulus up to 150 in every base
 up to 12]
 
@@ -259,7 +286,7 @@ remainders, each digit is the old digit plus `h` times its remainder (from
 gives `2 7 4 14 9 12 = 1 4 2 8 5 7 + 1 3 2 6 4 5`, and bases 3, 10, 17, 24 are
 all silent in channel 3. The author's Relative Perspectives specification
 states the same two things in its own setting: that periodic sums lose rank
-exactly when a cyclotomic polynomial divides, and that one pass in a sheared
+whenever a cyclotomic polynomial divides, and that one pass in a sheared
 base `b + m h` changes the readings linearly with no carrying. [engine
 selftest]
 
@@ -275,7 +302,7 @@ period alone. That is visible in the one open case below.
 
 For a prime `p` whose expansion has full period, the silent channels are
 exactly the divisors above 1 of `(p - 1)/2`. That they are silent is 3.4. That
-no other channel is silent is equivalent to the classical fact that a certain
+no other channel is silent follows from the classical fact that a certain
 character sum (a generalized Bernoulli number of an odd character) does not
 vanish; it is not proved here, and is computed for every base up to 12 and
 every such prime up to 150. When the period is not full, further channels can
@@ -295,21 +322,18 @@ of `Phi_e` over `e` dividing `L`, each occurring once with dimension
 `phi(e)`. ∎ [engine selftest: against the trace of the channel, six cycle
 types]
 
-(The front page and `CHECKED.md` cite this as "the signature rule".)
-
 ## 4. A theorem that is not ours
 
 For a prime `p = 3 (mod 4)`, `p > 3`, and a base `b` whose powers give every
 non-zero remainder modulo `p`, the alternating sum of the digits of one
 period of `1/p` is, up to sign, `(b + 1) h`, where `h` is the class number of
 the quadratic field of discriminant `-p`. This is due to K. Girstmair
-(*A "popular" class number formula*, American Mathematical Monthly 101, 1994;
-and, for the general statement about class number factors, *The digits of 1/p
-in connection with class number factors*, Acta Arithmetica 67 (1994), no. 4,
-381-386). It is not proved here. It is checked for 176 primes in
-seven bases [11d], and it is why channel 2 of `1/7` is 11: the factor
-`Phi_2(10) = 11` of 142857, times `h(-7) = 1`. For `1/23` the same channel
-sounds `33 = 11 x 3`.
+(*The digits of 1/p in connection with class number factors*, Acta
+Arithmetica 67 (1994), no. 4, 381-386; restated, with the example of 1/7 in
+base 10, by J. Lewittes, arXiv:1502.04971). It is not proved here. It is
+checked for 176 primes in seven bases [11d], and it is why channel 2 of `1/7`
+is 11: the factor `Phi_2(10) = 11` of 142857, times `h(-7) = 1`. For `1/23`
+the same channel sounds `33 = 11 x 3`.
 
 ## 4a. A relation the scan surfaced
 

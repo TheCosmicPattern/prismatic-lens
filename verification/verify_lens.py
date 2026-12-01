@@ -202,14 +202,15 @@ ok("8-twin", sum(scene(10, 13)["digits"]) == 27 and sorted(scene(10, 13)["digits
    "the sum 27 is shared by 1/13 (three complementary pairs of 9); the digit set is not")
 
 # ---- 9. inheritance ---------------------------------------------------------------
-for p in (19, 61, 97):
-    rep, m = repetend(p)
-    assert m == p - 1 and m % 6 == 0 and all(rep % q == 0 for q in (3, 7, 11, 13, 37)), p
-for p in (17, 23, 29, 47):
-    rep, m = repetend(p)
-    assert m == p - 1 and m % 6 and rep % 3 == 0 and rep % 11 == 0 and all(rep % q for q in (7, 13, 37)), p
-ok("9", True, "a cyclic number whose period is divisible by 6 contains 3, 7, 11, 13 and 37 (run: 1/19, 1/61, 1/97); "
-              "one whose period is not contains 3 and 11 and none of 7, 13, 37 (run: 1/17, 1/23, 1/29, 1/47)")
+with_six = all(repetend(p)[1] == p - 1 and repetend(p)[1] % 6 == 0
+               and all(repetend(p)[0] % q == 0 for q in (3, 7, 11, 13, 37)) for p in (19, 61, 97))
+without_six = all(repetend(p)[1] == p - 1 and repetend(p)[1] % 6 != 0
+                  and repetend(p)[0] % 3 == 0 and repetend(p)[0] % 11 == 0
+                  and all(repetend(p)[0] % q != 0 for q in (7, 13, 37)) for p in (17, 23, 29, 47))
+ok("9", with_six and without_six,
+   "a cyclic number whose period is divisible by 6 contains 3, 7, 11, 13 and 37 (run: 1/19, 1/61, 1/97); "
+   "one whose period is not contains 3 and 11 and none of 7, 13, 37 (run: 1/17, 1/23, 1/29, 1/47). "
+   "Proved for every cyclic number in proof/PROOF.md")
 ok("9-why", all((p - 1) % 2 == 0 for p in (17, 19, 23, 29, 47, 61, 97)) and order(10, 37) == 3
    and scene(10, 37)["repetend"] % 11 != 0,
    "why 11 always survives: the period p - 1 of a cyclic number is even. It is not true of every period: "
@@ -271,6 +272,7 @@ ok("12-twin", action_side.table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})["delta"] =
    "to 5 and 7 is a choice among four (action_side.py selftest)")
 
 print(f"\n{count} statements hold.\n"
-      "Proved for every r in proof/PROOF.md: 4a, 4b, 4c, 4d, 7b, 7c, 7d, and that complementary halves silence a channel.\n"
+      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 7b, 7c, 7d, 9, 11a, "
+      "and that complementary halves silence a channel.\n"
       "A known theorem, checked here over a range: 11d.\n"
-      "Computed over the ranges shown, not proved: 5, 6b, 9. Exhaustive finite counts: 12a to 12-twin.")
+      "Computed over the range shown, not proved: 6b. Exhaustive finite counts: 12a to 12-twin.")

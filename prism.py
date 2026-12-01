@@ -1,41 +1,39 @@
 #!/usr/bin/env python3
-"""prism -- split a repeating expansion into the parts that make it, and ask
-whether the integer sequences those parts generate are already catalogued.
+"""prism -- split a repeating expansion two ways at once, and ask whether the
+integer sequences that come out of it are already catalogued.
 
 Take a base b and a modulus n with no common factor. The expansion of 1/n in
-base b repeats. `prism` computes, in exact integers:
+base b repeats. In exact integers this program gives:
 
-  the period        how long the repeat is: the order of b modulo n
-  the repetend      the repeating block, as an integer and as digits
-  the spectrum      b^period - 1 split into its cyclotomic factors, one per
-                    divisor d of the period, each factored into primes
-  the complement    whether the second half of the block is the digit-wise
-                    complement of the first, and why
-  the orbit         the remainders b^i mod n the digits are read from
-  the alignments    which digits occur and which never do, how many digits
-                    it takes to tell positions apart, and whether the blocks
-                    of each width sum to a multiple of the all-top-digits
-                    value (142 + 857 = 999)
+  the number side   b^period - 1 split into its cyclotomic factors, one for
+                    each divisor d of the period
+  the digit side    one integer channel for each of the same divisors, laid
+                    over the digits (or the remainders) at every position
+  the two together  which factors are written in the digits (a silent
+                    channel) and which arrive only by carrying
+  the scene         period, block, remainders, which digits never occur, how
+                    the blocks of each width add up
 
-From those it generates integer sequences by declared rules (one rule, one
-sequence, no fitting), and looks each one up in a local copy of the OEIS term
-dump. It reports the A-numbers that contain the run of terms, or that no
-sequence in that dump does.
+From declared rules (one rule, one sequence, nothing fitted) it generates
+integer sequences and compares each with a copy of the OEIS that you supply.
 
     python3 prism.py scene 10 7
-    python3 prism.py scan --oeis /path/to/stripped.gz [--names /path/to/names.gz]
-    python3 prism.py diverge half-turn no-fourth-root --base 5
-    python3 prism.py diverge digit-sum reduction-track --base 3
     python3 prism.py rules
+    python3 prism.py scan --oeis stripped.gz [--names names.gz] [--fetch CACHE | --entries DIR]
+    python3 prism.py diverge RULE_A RULE_B --base B
+    python3 prism.py residual RULE_A RULE_B --base B [--oeis stripped.gz]
+    python3 prism.py where --oeis stripped.gz
     python3 prism.py selftest
 
-Standard library only. The OEIS data is not included and must not be: it is
-governed by the OEIS End-User License. Download stripped.gz and names.gz from
-oeis.org yourself and pass their paths.
+Standard library only. No OEIS data is in this repository and none may be
+added: it is governed by the OEIS End-User License. Download stripped.gz and
+names.gz from oeis.org yourself and pass their paths. `--fetch` asks oeis.org
+for a sequence's long term list, one request per sequence, and keeps it in
+the folder you name; without it nothing here touches the network.
 
-WHAT "NOT FOUND" MEANS. That no sequence in the dump you supplied contains the
-run of terms searched for. It does not mean the sequence is new. The dump has
-a date; a sequence can be present under a transformation this search does not
+WHAT "ABSENT" MEANS. That in the copy searched no catalogued sequence was
+found to be this one. It does not mean the sequence is new. The copy has a
+date; a sequence can be present under a transformation this search does not
 try; and an absent sequence may simply be of no interest. See README.
 """
 from __future__ import annotations
@@ -446,15 +444,6 @@ def _coprime_from(b: int, count: int) -> list[int]:
     return out
 
 
-def _primes_coprime(b: int, count: int) -> list[int]:
-    out, n = [], 2
-    while len(out) < count:
-        if b % n and all(n % p for p in range(2, int(n ** 0.5) + 1)):
-            out.append(n)
-        n += 1
-    return out
-
-
 PRIME_CAP = 60_000
 
 
@@ -707,7 +696,10 @@ def _turn(x: int, k: int) -> int:
     return ((x << k) | (x >> (61 - k))) & _M61 if k else x
 
 
-def fingerprint(terms: list[int], step: int = 7) -> int:
+_STEP = 7
+
+
+def fingerprint(terms: list[int], step: int = _STEP) -> int:
     """A 61-bit fingerprint of a run of terms that composes: the fingerprint
     of two runs joined is computed from the two fingerprints and the length
     of the second, without reading either run again,
@@ -777,7 +769,8 @@ def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict, enoug
     f = fingerprint(terms[:probe])
     for j in range(len(terms) - probe + 1):
         if j:
-            f = _turn(f ^ _turn(terms[j - 1] % _M61, 7 * (probe - 1)), 7) ^ (terms[j + probe - 1] % _M61)
+            # slide the window: take out the term that left (it had been turned probe - 1 times), turn, add the new one
+            f = _turn(f ^ _turn(terms[j - 1] % _M61, _STEP * (probe - 1)), _STEP) ^ (terms[j + probe - 1] % _M61)
         for r, s in index_lookup(index, catalogue, terms[j:j + probe], f):
             theirs = [int(x) for x in catalogue[r][1].strip(",").split(",") if x.lstrip("-").isdigit()][s:]
             n = min(len(theirs), len(terms) - j)
@@ -841,21 +834,25 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
 
 
 def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, slack: int = 3) -> str:
-    """CONSTANT, AGREES, UNDECIDED or ABSENT.
+    """CONSTANT, AGREES, TIED, UNDECIDED or ABSENT.
 
     CONSTANT   our terms are all one value: the rule says nothing in this
                base, and a constant run is in thousands of sequences.
     AGREES     some catalogued sequence matches every term that could be
-               compared, `enough` or more of them. It still does not mean the
-               two are the same sequence; it means no difference was found in
-               that many terms.
+               compared, `enough` or more of them, and the match says enough
+               to mean something (see says_little). It still does not mean
+               the two are the same sequence; it means no difference was
+               found in that many terms.
+    TIED       every such match is with a catalogued sequence that matches
+               another of our rules as well, whose own list is different (see
+               mark_ties). Its terms cannot say which of the two it is.
     UNDECIDED  a catalogued sequence lines up with ours from its own start
                and matches as far as its terms go, but that is fewer than
-               `enough` terms. More of its terms are needed (pass --entries).
+               `enough` terms. More of its terms are needed (--fetch or
+               --entries).
     ABSENT     no catalogued sequence is found to be this one: every one that
                lines up with ours goes on to differ, or none shares a run at
-               all. The nearest one is a look-alike, reported with where it
-               parts.
+               all. The nearest is reported with the term where it parts.
 
     Lining up matters. Each rule here starts at its natural first index, so a
     catalogued sequence that IS the rule starts within a few terms of where
@@ -1327,6 +1324,8 @@ def main(argv=None) -> int:
                     "terms run out while still matching, its long term list is fetched from oeis.org into it")
     sn.add_argument("--terms", type=int, default=None,
                     help="how many terms to generate (default 150 with --entries or --fetch, 45 without)")
+    sn.add_argument("--probe", type=int, default=10, help="length of the run searched for")
+    sn.add_argument("--enough", type=int, default=20, help="matching terms needed for AGREES")
     rs = sub.add_parser("residual", help="what is left where two rules part: each side's terms the other lacks")
     rs.add_argument("rule_a", choices=sorted(RULES))
     rs.add_argument("rule_b", choices=sorted(RULES))
@@ -1337,8 +1336,6 @@ def main(argv=None) -> int:
     wh.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
     wh.add_argument("--bases", default="2,3,5,6,7,10,12")
     wh.add_argument("--terms", type=int, default=150)
-    sn.add_argument("--probe", type=int, default=10, help="length of the run searched for")
-    sn.add_argument("--enough", type=int, default=20, help="matching terms needed for AGREES")
     dv = sub.add_parser("diverge", help="where two rules first disagree, in one base")
     dv.add_argument("rule_a", choices=sorted(RULES))
     dv.add_argument("rule_b", choices=sorted(RULES))
@@ -1408,13 +1405,14 @@ def main(argv=None) -> int:
             cache[anum] = (long_terms(a.entries, anum) if a.entries else None) \
                 or (fetched_terms(anum, a.fetch) if a.fetch else None)
         return cache[anum]
-    a.entries = a.entries or (a.fetch and "")          # either source turns long-list comparison on
-    n_terms = a.terms or (150 if (a.entries is not None and (a.entries or a.fetch)) else 45)
+    use_long = bool(a.entries or a.fetch)              # either source turns long-list comparison on
+    hint = "" if use_long else "; pass --fetch or --entries to compare against long term lists"
+    n_terms = a.terms or (150 if use_long else 45)
     print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}; "
           + ("where a candidate's listed terms run out while still matching, its long term list is used"
              + (" (fetched from oeis.org, one request per sequence, kept in " + a.fetch + ")" if a.fetch else "")
-             if (a.entries or a.fetch) else
-             "no --entries or --fetch given, so each candidate is compared against its few dozen listed terms only"))
+             if use_long else
+             "no --fetch or --entries given, so each candidate is compared against its few dozen listed terms only"))
     print(f"terms generated per rule and base: up to {n_terms}; a verdict of AGREES needs {a.enough} matching terms")
     tally: dict[str, int] = {}
     absent: list[tuple[str, int, list[int]]] = []
@@ -1425,7 +1423,7 @@ def main(argv=None) -> int:
         for rule in RULES:
             terms = generate(rule, b, n_terms)
             # A constant list is not looked up at all: its run is in thousands of sequences and says nothing.
-            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if (a.entries or a.fetch) else None)
+            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if use_long else None)
                          if len(terms) >= a.probe and len(set(terms)) > 1 else [])
         mark_ties(per, a.enough)
         for rule in RULES:
@@ -1455,16 +1453,14 @@ def main(argv=None) -> int:
                     other, part = h["tied"][0]
                     print(f"           {h['a']} matches this rule on all {h['agree']} terms compared, and matches "
                           f"'{other}' as well, which parts from this rule at term {part}. Its terms end before that, "
-                          f"so they cannot say which of the two it is"
-                          + ("" if a.entries else "; pass --entries, or read its definition")
+                          f"so they cannot say which of the two it is{hint}"
                           + f": {names.get(h['a'], '')[:50]}")
             elif v == "UNDECIDED":
                 cand = [h for h in same if h["at"] <= 3]
                 best = cand[0]
                 print(f"           {len(cand)} catalogued sequence(s) line up with ours from their start and match as far "
                       f"as their own terms go, the longest for {best['agree']} terms ({best['a']}: "
-                      f"{names.get(best['a'], '')[:50]}): fewer than {a.enough}, so nothing is decided"
-                      + ("" if a.entries else "; pass --entries to compare against long term lists"))
+                      f"{names.get(best['a'], '')[:50]}): fewer than {a.enough}, so nothing is decided{hint}")
             elif v == "TOO_FEW_TERMS":
                 print(f"           the rule gives {len(terms)} term(s) for this base below its search cap: "
                       f"nothing to look up")

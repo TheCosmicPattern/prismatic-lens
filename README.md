@@ -2,7 +2,7 @@
 
 Point it at a repeating expansion such as 1/7 = 0.142857142857… and it splits the repeating block two ways at once: the **number** into the factors that build it, and the **digits** into one integer channel per factor. Laid side by side, the two splits show which factors of the number are written in its digits and which are only carried. From the channels it then generates integer sequences, and checks each against the OEIS.
 
-Three small Python files, standard library only, exact integers throughout. Nothing to install.
+Three Python files, standard library only, exact integers throughout. Nothing to install.
 
 ```bash
 python3 prism.py scene 10 7
@@ -20,7 +20,7 @@ python3 prism.py scene 10 7
               Phi_6(10) = 91 = 7 * 13   <- carries the modulus
               product equals 10^6 - 1: True
   complement  10^3 = -1 (mod 7): the second half of the block is the complement of the first; each pair of digits sums to 9: True
-  ...
+  [seven lines left out here: which digits occur, how the blocks add up, the division steps]
   prism       channel 1: 27 27 27 27 27 27
   prism       channel 2: -11 11 -11 11 -11 11
   prism       channel 3: 0 0 0 0 0 0   (silent)
@@ -82,7 +82,7 @@ python3 prism.py where --oeis stripped.gz
 
 The term file lists a few dozen terms of each sequence. The OEIS serves a long list (a b-file, often a thousand terms or more) for every sequence. `--fetch` gets one, from oeis.org, only for a candidate whose listed terms ran out while it was still matching, and keeps it in the folder you name; `--entries` reads them from a local copy of the OEIS data repository instead. One request per sequence, ever, a second apart, and nothing is sent but the A-number.
 
-Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), with 65 long lists fetched on 1 December 2026, nineteen rules in bases 2, 3, 5, 6, 7, 10 and 12, 150 terms each, gave 133 sequences:
+Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), with the 66 long lists it needs fetched from oeis.org on 1 December 2026, nineteen rules in bases 2, 3, 5, 6, 7, 10 and 12, 150 terms each, gave 133 sequences:
 
 | verdict | count | what it means |
 | :--- | ---: | :--- |
@@ -99,11 +99,11 @@ The first pass of this scan searched for a run of ten terms and compared against
 | the first pass said | what it was | the test that settles it |
 | :--- | :--- | :--- |
 | 8 agree on too few terms | In every case the match was our opening run turning up at the **tail** of an unrelated sequence's listed terms, after terms ours has no counterpart for, where its terms then ran out. None lines up with ours from its start and survives. All eight are absent. | **Lining up.** A catalogued sequence that is the rule starts within three terms of where ours starts. A run found only deep inside one is not that sequence from its start. |
-| 17 nearest differs | All absent. Four are true look-alikes, catalogued sequences with a neighbouring definition: `half-turn` in bases 6, 7, 12 against "no fourth root" (A040108, A040113, A040125; they part at terms 16, 18, 28) and `odd-period` in base 12 against "a fourth root exists" (A040124; term 15). Two were the rule's own convention: the catalogue lists the order of `b` modulo `n` over coprime `n` only. The other eleven shared ten to seventeen small values with unrelated sequences. | **Weighing.** Agreement counts by what it says: each matched term is weighed by how common its value is among our own terms. Twenty 1s and 2s say little; twenty distinct primes say a great deal. And a sibling rule, `period-coprime`, which meets the catalogue's entries in bases 2, 3, 5, 6, 7 and 10 (A002326, A053446, A050977, A053449, A053450, A002329) and finds none for base 12. |
+| 17 nearest differs | All absent. Four are true look-alikes, catalogued sequences with a neighbouring definition: `half-turn` in bases 6, 7, 12 against "no fourth root" (A040108, A040113, A040125; they part at terms 16, 18, 28) and `odd-period` in base 12 against "a fourth root exists" (A040124; term 15). Two (`period` in bases 6 and 12) had shared a run of zeros and small values with unrelated sequences; behind them was a convention: the catalogue has that rule, with 0 where the base and `n` share a factor, for bases 3, 5, 7 and 10, and for bases 2 and 6 only over coprime `n`. The other eleven shared ten to seventeen small values with unrelated sequences. | **Weighing.** Agreement counts by what it says: each matched term is weighed by how common its value is among our own terms. Twenty 1s and 2s say little; twenty distinct primes say a great deal. And a sibling rule, `period-coprime`, which meets the catalogue's entries in bases 2, 3, 5, 6, 7 and 10 (A002326, A053446, A050977, A053449, A053450, A002329) and finds none for base 12. |
 | 1 too plain to identify | `excluded-digits` in base 2 is zero for every `n`: a binary expansion of `1/n`, `n ≥ 3`, starts with a 0 and is not all zeros, so both digits occur. | **Constant.** A rule whose terms are all one value is reported as saying nothing. |
 | (46 agree) | One was false. `half-turn` in base 5 "agreed" with A040106 on all 47 of its listed terms. So did `no-fourth-root`. The two rules part at term 54. | **Ties.** When one catalogued sequence matches two rules whose own lists differ, the scan says so and gives the term where they part. Its long list settles it: against A040106's 1,000 terms `no-fourth-root` agrees on all 150 compared and `half-turn` parts at term 54 (449 against 457). Its definition says the same: "primes p such that x^4 = 5 has no solution mod p". |
 
-Of the agreements shown, 53 now rest on a long list and 11 on listed terms. The long lists exposed no further false agreement: the only verdicts they changed are the tied pair. The term file is the June copy because that is the one at hand; the first pass, and the names quoted, are from the export of 17 October 2026 (400,379 sequences), which is on a drive not attached when this ran.
+Of the agreement lines the scan prints (up to three for each sequence), 53 now rest on a long list and 11 on listed terms. The long lists exposed no further false agreement: the only verdicts they changed are the tied pair. The term file is the June copy because that is the one at hand; the first pass, and the names quoted, are from the export of 17 October 2026 (400,379 sequences), which is on a drive not attached when this ran.
 
 ### Where the scan used to discard, and what stands there now
 
@@ -112,13 +112,13 @@ A search throws things away at particular places. Each of these was one, and eac
 | the scan used to | what stands there now |
 | :--- | :--- |
 | give up when a candidate's listed terms ran out | its long list, fetched for that candidate alone (`--fetch`). The OEIS already serves one for every sequence |
-| stop at "the nearest sequence differs" | the **residual**: each side's terms the other lacks, kept as a sequence and looked up (`residual`). For `half-turn` against `no-fourth-root` it is one-sided in every base, which is a theorem ([`proof/PROOF.md`](proof/PROOF.md) §4a), and what is left over, the primes where the order is even although a fourth root exists (base 2: 113, 257, 281, 353, 577, …), is in no catalogued sequence of this copy |
+| stop at "the nearest sequence differs" | the **residual**: each side's terms the other lacks, kept as a sequence and looked up (`residual`). For `half-turn` against `no-fourth-root` it is one-sided in every base, which is a theorem ([`proof/PROOF.md`](proof/PROOF.md) §4a), and what is left over, the primes where the order is even although a fourth root exists (base 2: 113, 257, 281, 353, 577, …), was looked up for bases 2, 3, 5 and 10 and matches no catalogued sequence of this copy |
 | read all 400,000 rows again for every run it tried, and try only our first four positions | an **index addressed by content** (`where`): each window of terms computes its own address through a fingerprint that composes, `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)`, and the index is laid out in two passes in which counts become offsets, with no stored pointers. Every position of all 133 sequences was looked up in about a minute. Finding: no catalogued sequence begins inside one of ours beyond its first four terms |
-| look up a rule whose terms are all one value | nothing: it is reported as constant and not looked up. (Looking it up had cost 432 needless requests in the first fetching run; that is fixed) |
+| look up a rule whose terms are all one value | nothing: it is reported as constant and not looked up. (In the first fetching run that lookup asked for 432 sequences no verdict used, beside the 66 the verdicts did use; that is fixed) |
 
 The 51 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).
 
-The 81 absent pairs are 69 different lists of terms (two pairs of rules provably or demonstrably give the same list). Those that come from the channels:
+The 81 absent pairs are 69 different lists of terms: `reduction-track` gives the same list as `digit-sum` (proved; the pair is absent in bases 5, 6, 7, 10 and 12 and agrees with the catalogue in bases 2 and 3) and `class-number` the same as `alternating-sum` (Girstmair's theorem; the pair is absent in all seven). Those that come from the channels:
 
 | rule | base 10 begins | what it is |
 | :--- | :--- | :--- |
@@ -144,7 +144,7 @@ base 10: 'alternating-sum' and 'class-number' agree on all 150 terms compared. T
 base 5: 'half-turn' and 'no-fourth-root' agree for 53 terms and first differ at term 54: 449 against 457.
 ```
 
-The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a prime `p ≡ 3 (mod 4)` whose expansion has full period, the alternating sum of its digits is `(base + 1)` times a class number. The second pair is not the same, and it is the pair the scan now reports as tied. In the other bases the same two rules part sooner: at term 20 in base 2, 28 in base 3, 33 in base 10.
+The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a prime `p ≡ 3 (mod 4)` whose expansion has full period, the alternating sum of its digits is `(base + 1)` times a class number. The second pair is not the same. It is the pair the scan reports as tied when it has only listed terms, and settles when it has the long list. In the other bases the same two rules part sooner: at term 20 in base 2, 28 in base 3, 33 in base 10.
 
 ## The other side: the same prism on a move
 
@@ -175,13 +175,13 @@ The objects are built from the fifteen non-zero 4-bit words, the data words of t
 
 | | status |
 | :--- | :--- |
-| The five identities hold together only at `r = 3`; the halves theorem | proved, [`proof/PROOF.md`](proof/PROOF.md) §1–2 |
+| The five identities hold together only at `r = 3`; the halves theorem; which cyclic numbers inherit 7, 13 and 37 | proved, [`proof/PROOF.md`](proof/PROOF.md) §1–2a |
 | A silent channel is a cyclotomic factor dividing the digit polynomial; complementary halves silence every channel dividing half the period; for a prime modulus the top channel always sounds; the digits and the remainders have the same silent channels; the signature of a move | proved, §3 |
 | The length of a reduction track is the digit sum of the block | proved, [`NOTE_reduction_tracks.md`](NOTE_reduction_tracks.md) |
 | Channel 2 is `(base + 1)` × a class number | Girstmair's theorem, cited; checked here for 176 primes in seven bases |
-| Other cyclic numbers do not read in the 7, 4, 3 scaffold; which cyclic numbers inherit 7, 13, 37 | computed over the ranges stated |
+| Other cyclic numbers do not read in the 7, 4, 3 scaffold | computed, over the range the verifier states |
 | The action-side table | exhaustive finite count |
-| For a composite modulus whose parts each have a shorter period, the top channel is exactly the carries between the parts, and can fall silent: `1/190` in base 7 | proved, §3.5a; five cases found below 6000 in seven bases; none in base 10 below 40000 |
+| For a composite modulus whose parts each have a shorter period, the top channel is exactly the carries between the parts, and can fall silent: `1/190` in base 7 | proved, §3.5a; five cases found below 6000 in seven bases. In base 10 no modulus below 40000 has one: 8,001 are excluded by proof and the other 7,996 were tested |
 | What a hidden silence at a prime says about that prime. In base 10 the only prime below 30000 with one is 277; it has one in bases 3, 7 and 12 as well, and it is proved that which channels are silent depends only on the prime and the period | open |
 
 ## Check it yourself
@@ -196,7 +196,7 @@ Every statement in all three is an assertion, and each is followed by a *twin*: 
 
 ## The OEIS data is not here
 
-This repository contains none of it, and must not: it is governed by the [OEIS End-User License](https://oeis.org/LICENSE). Download `stripped.gz` and `names.gz` from [oeis.org/wiki/Download](https://oeis.org/wiki/Download) and pass their paths. Everything except `scan` runs without them.
+This repository contains none of it, and must not: it is governed by the [OEIS End-User License](https://oeis.org/LICENSE). Download `stripped.gz` and `names.gz` from [oeis.org/wiki/Download](https://oeis.org/wiki/Download) and pass their paths. Long lists fetched with `--fetch` go to a folder you name, outside this repository. Everything except `scan`, `where` and the lookup in `residual` runs without any OEIS data.
 
 ## Limits
 
