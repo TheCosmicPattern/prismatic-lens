@@ -59,7 +59,7 @@ Checked on `2026-12-01`, Python 3.9.6. The first pass of the scan ran against th
 ## Not checked
 
 - **The term file is the June copy.** The drive holding the 17 October export was not attached, so the catalogue searched is four months older than the first pass's. The long lists are current (fetched 1 December 2026). A rerun on the October term file is owed when the drive is back.
-- Programs that compute catalogued sequences past their long lists (LODA's published programs, for which an interpreter of our own is owed) are not used yet.
+- **LODA interpreter added.** A bounded pure-Python arbitrary-precision interpreter for standard LODA assembly programs (`run_loda`, CLI subcommand `loda`) now evaluates program terms directly under strict step/memory caps (`dif` exact divide-if, `lpe` speculative rollback, multi-cell `lpb`), verified with factorial, Fibonacci, truncation/division, syntax, rollback, and step-budget twins in `python3 prism.py selftest`; scanning against a local corpus of LODA `.asm` files can be layered on top via `run_loda`.
 - The names of catalogued sequences in the second pass: the June copy has no names file. Names quoted on the front page are from the October names file, read during the first pass.
 - Whether the absent sequences other than the four named are in the OEIS today. The export is dated; the live catalogue was consulted only for those four.
 - Whether any of the absent sequences is of interest to the OEIS. That is its editors' judgement.

@@ -78,6 +78,7 @@ python3 prism.py rules
 python3 prism.py scan --oeis stripped.gz --names names.gz --fetch ~/.cache/prismatic-lens
 python3 prism.py residual half-turn no-fourth-root --base 2 --oeis stripped.gz
 python3 prism.py where --oeis stripped.gz
+python3 prism.py loda "mov \$1,1 | lpb \$0 | mul \$1,\$0 | sub \$0,1 | lpe | mov \$0,\$1" --terms 8
 ```
 
 The term file lists a few dozen terms of each sequence. The OEIS serves a long list (a b-file, often a thousand terms or more) for every sequence. `--fetch` gets one, from oeis.org, only for a candidate whose listed terms ran out while it was still matching, and keeps it in the folder you name; `--entries` reads them from a local copy of the OEIS data repository instead. One request per sequence, ever, a second apart, and nothing is sent but the A-number.

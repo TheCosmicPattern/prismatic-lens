@@ -918,6 +918,444 @@ def mark_ties(per_rule: dict[str, tuple[list[int], list[dict]]], enough: int = 2
 
 
 # --------------------------------------------------------------------------- #
+# LODA assembly interpreter (bounded pure-Python, arbitrary precision)
+# --------------------------------------------------------------------------- #
+
+_LODA_ARITH_OPS = {
+    "mov", "add", "sub", "trn", "mul", "div", "dif", "dir", "mod", "pow",
+    "gcd", "lex", "bin", "fac", "log", "nrt", "dgs", "dgr",
+    "equ", "neq", "leq", "geq", "min", "max", "ban", "bor", "bxo",
+}
+_LODA_REGION_OPS = {"clr", "fil", "rol", "ror"}
+
+
+def _loda_tdiv(a: int, b: int) -> int:
+    """Truncated integer division toward zero, matching loda-cpp BigNumber."""
+    if b == 0:
+        raise ValueError("LODA division by zero")
+    q = abs(a) // abs(b)
+    return -q if (a < 0) ^ (b < 0) else q
+
+
+def _loda_tmod(a: int, b: int) -> int:
+    return a - _loda_tdiv(a, b) * b
+
+
+def _loda_div_if(a: int, b: int) -> int:
+    if b == 0:
+        return a
+    q = _loda_tdiv(a, b)
+    return q if q * b == a else a
+
+
+def _loda_dir(a: int, b: int) -> int:
+    if b == 0 or abs(b) <= 1 or a == 0:
+        return a
+    while True:
+        r = _loda_div_if(a, b)
+        if abs(r) == abs(a):
+            return a
+        a = r
+
+
+def _loda_lex(a: int, b: int) -> int:
+    if abs(b) <= 1 or a == 0:
+        return 0
+    aa, bb, r = abs(a), abs(b), 0
+    while aa % bb == 0:
+        aa //= bb
+        r += 1
+    return r
+
+
+def _loda_bin(n: int, k: int) -> int:
+    from math import comb
+    sign = 1
+    if n < 0:
+        if k >= 0:
+            sign = -1 if (k & 1) else 1
+            n = k - (n + 1)
+        elif n >= k:
+            sign = -1 if ((n - k) & 1) else 1
+            n, k = -(k + 1), n - k
+        else:
+            return 0
+    if k < 0 or n < k:
+        return 0
+    if min(k, n - k) > 10_000:
+        raise ValueError("LODA bin operand exceeds bounded work cap")
+    return sign * comb(n, k)
+
+
+def _loda_fac(n: int, k: int) -> int:
+    d = 1
+    if k < 0:
+        k = -k
+        d = -1
+    if k > 20_000:
+        raise ValueError("LODA fac operand exceeds bounded work cap")
+    res = 1
+    for _ in range(k):
+        res *= n
+        if res == 0:
+            return 0
+        n += d
+    return res
+
+
+def _loda_pow(a: int, b: int) -> int:
+    if a == 1:
+        return 1
+    if a == -1:
+        return -1 if (b & 1) else 1
+    if a == 0:
+        if b > 0:
+            return 0
+        if b == 0:
+            return 1
+        raise ValueError("LODA zero raised to negative power")
+    if b < 0:
+        return 0
+    if b > 10_000 and abs(a) > 1:
+        raise ValueError("LODA exponent exceeds bounded work cap")
+    return pow(a, b)
+
+
+def _loda_log(a: int, b: int) -> int:
+    if a < 1 or b < 2:
+        raise ValueError("LODA log domain error")
+    m, res = 1, 0
+    while m * b <= a:
+        m *= b
+        res += 1
+    return res
+
+
+def _loda_nrt(a: int, b: int) -> int:
+    from math import isqrt
+    if a < 0 or b < 1:
+        raise ValueError("LODA nrt domain error")
+    if a <= 1 or b == 1:
+        return a
+    if b == 2:
+        return isqrt(a)
+    lo, hi = 1, a
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if (mid.bit_length() - 1) * b >= a.bit_length():
+            hi = mid - 1
+            continue
+        p = pow(mid, b)
+        if p == a:
+            return mid
+        if p < a:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return hi
+
+
+def _loda_dgs(a: int, b: int) -> int:
+    if b < 2:
+        raise ValueError("LODA dgs base < 2")
+    sign = -1 if a < 0 else 1
+    aa, r = abs(a), 0
+    while aa > 0:
+        aa, d = divmod(aa, b)
+        r += d
+    return sign * r
+
+
+def _loda_dgr(a: int, b: int) -> int:
+    if b < 2:
+        raise ValueError("LODA dgr base < 2")
+    if a == 0:
+        return 0
+    sign = -1 if a < 0 else 1
+    return sign * (1 + ((abs(a) - 1) % (b - 1)))
+
+
+def _parse_loda_operand(tok: str) -> tuple[str, int]:
+    t = tok.strip()
+    if t.startswith("$$"):
+        mode, rest = "indirect", t[2:]
+    elif t.startswith("$"):
+        mode, rest = "direct", t[1:]
+    else:
+        try:
+            return ("const", int(t))
+        except ValueError as exc:
+            raise ValueError(f"invalid LODA operand: {tok!r}") from exc
+    if not rest.isdigit():
+        raise ValueError(f"invalid LODA register index: {tok!r}")
+    return (mode, int(rest))
+
+
+def _parse_loda(program: str) -> tuple[int, list[tuple]]:
+    offset = 0
+    raw_lines: list[str] = []
+    for raw in program.splitlines():
+        line = raw.split(";", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            parts = line[1:].strip().split()
+            if len(parts) != 2 or parts[0] not in {"offset", "inputs", "outputs"}:
+                raise ValueError(f"invalid LODA directive: {line!r}")
+            try:
+                val = int(parts[1])
+            except ValueError as exc:
+                raise ValueError(f"invalid LODA directive integer: {line!r}") from exc
+            if parts[0] == "offset":
+                offset = val
+            continue
+        for seg in line.split("|"):
+            s = seg.strip()
+            if s:
+                raw_lines.append(s)
+
+    ops: list[tuple] = []
+    loop_stack: list[int] = []
+    for stmt in raw_lines:
+        parts = stmt.split(None, 1)
+        op = parts[0].lower()
+        rest = parts[1].strip() if len(parts) > 1 else ""
+        if op in {"nop", "lpe", "dbg"}:
+            if rest:
+                raise ValueError(f"LODA {op} takes no operands: {stmt!r}")
+            if op == "lpe":
+                if not loop_stack:
+                    raise ValueError("LODA unmatched lpe")
+                loop_stack.pop()
+            ops.append((op, None, None))
+            continue
+        if op == "lpb":
+            if not rest:
+                raise ValueError("LODA lpb requires a target operand")
+            args = [x.strip() for x in rest.split(",")]
+            if len(args) > 2:
+                raise ValueError(f"LODA lpb takes 1 or 2 operands: {stmt!r}")
+            tgt = _parse_loda_operand(args[0])
+            src = _parse_loda_operand(args[1]) if len(args) == 2 else ("const", 1)
+            if tgt[0] == "const":
+                raise ValueError(f"LODA lpb target cannot be constant: {stmt!r}")
+            if len(loop_stack) >= 100:
+                raise ValueError("LODA loop nesting exceeds maximum depth 100")
+            loop_stack.append(len(ops))
+            ops.append((op, tgt, src))
+            continue
+        if op not in _LODA_ARITH_OPS and op not in _LODA_REGION_OPS and op != "seq":
+            raise ValueError(f"unsupported LODA opcode: {op!r}")
+        args = [x.strip() for x in rest.split(",")]
+        if len(args) != 2 or not args[0] or not args[1]:
+            raise ValueError(f"LODA {op} requires two operands: {stmt!r}")
+        tgt = _parse_loda_operand(args[0])
+        src = _parse_loda_operand(args[1])
+        if tgt[0] == "const":
+            raise ValueError(f"LODA {op} target cannot be constant: {stmt!r}")
+        ops.append((op, tgt, src))
+    if loop_stack:
+        raise ValueError("LODA unclosed lpb block")
+    return offset, ops
+
+
+def _eval_loda_arith(op: str, a: int, b: int) -> int:
+    if op == "mov":
+        return b
+    if op == "add":
+        return a + b
+    if op == "sub":
+        return a - b
+    if op == "trn":
+        return a - b if a > b else 0
+    if op == "mul":
+        return a * b
+    if op == "div":
+        return _loda_tdiv(a, b)
+    if op == "dif":
+        return _loda_div_if(a, b)
+    if op == "dir":
+        return _loda_dir(a, b)
+    if op == "mod":
+        return _loda_tmod(a, b)
+    if op == "pow":
+        return _loda_pow(a, b)
+    if op == "gcd":
+        return gcd(abs(a), abs(b))
+    if op == "lex":
+        return _loda_lex(a, b)
+    if op == "bin":
+        return _loda_bin(a, b)
+    if op == "fac":
+        return _loda_fac(a, b)
+    if op == "log":
+        return _loda_log(a, b)
+    if op == "nrt":
+        return _loda_nrt(a, b)
+    if op == "dgs":
+        return _loda_dgs(a, b)
+    if op == "dgr":
+        return _loda_dgr(a, b)
+    if op == "equ":
+        return 1 if a == b else 0
+    if op == "neq":
+        return 1 if a != b else 0
+    if op == "leq":
+        return 1 if a <= b else 0
+    if op == "geq":
+        return 1 if a >= b else 0
+    if op == "min":
+        return a if a < b else b
+    if op == "max":
+        return a if a > b else b
+    if op == "ban":
+        return a & b
+    if op == "bor":
+        return a | b
+    if op == "bxo":
+        return a ^ b
+    raise ValueError(f"unexpected LODA op: {op!r}")
+
+
+def _loda_exec_ops(ops: list[tuple], n: int, max_steps: int, max_memory: int,
+                   seq_lookup=None) -> tuple[int, int]:
+    mem: dict[int, int] = {0: n} if n != 0 else {}
+
+    def get_addr(operand: tuple[str, int]) -> int:
+        mode, val = operand
+        if mode == "direct":
+            addr = val
+        elif mode == "indirect":
+            addr = mem.get(val, 0)
+        else:
+            raise ValueError("LODA constant has no memory address")
+        if addr < 0 or addr >= max_memory:
+            raise ValueError(f"LODA memory index out of bounds: {addr}")
+        return addr
+
+    def get_val(operand: tuple[str, int]) -> int:
+        mode, val = operand
+        if mode == "const":
+            return val
+        return mem.get(get_addr(operand), 0)
+
+    def set_val(operand: tuple[str, int], val: int) -> None:
+        addr = get_addr(operand)
+        if val == 0:
+            mem.pop(addr, None)
+        else:
+            mem[addr] = val
+
+    def mem_range(start: int, length: int) -> range:
+        lo, hi = (start, start + length) if length > 0 else (start + length + 1, start + 1)
+        if abs(length) > max_memory:
+            raise ValueError(f"LODA region length exceeds max_memory: {length}")
+        if lo < 0 or hi > max_memory:
+            raise ValueError(f"LODA region out of bounds: [{lo}, {hi})")
+        return range(lo, hi)
+
+    loop_stack: list[tuple[int, dict[int, int], list[int], int]] = []
+    pc = 0
+    steps = 0
+    num_ops = len(ops)
+    while pc < num_ops:
+        op, tgt, src = ops[pc]
+        pc_next = pc + 1
+        if op == "nop" or op == "dbg":
+            if op == "nop":
+                pc = pc_next
+                continue
+        elif op == "lpb":
+            start = get_addr(tgt)
+            length = get_val(src)
+            if abs(length) > max_memory:
+                raise ValueError(f"LODA loop region exceeds max_memory: {length}")
+            frag = [mem.get(start + i, 0) for i in range(max(0, length))] if length > 0 else []
+            loop_stack.append((pc, dict(mem), frag, length))
+        elif op == "lpe":
+            lpb_pc, saved_mem, saved_frag, saved_len = loop_stack[-1]
+            _, ltgt, lsrc = ops[lpb_pc]
+            start = get_addr(ltgt)
+            cur_len = min(saved_len, get_val(lsrc))
+            descended = False
+            if cur_len > 0:
+                if start < 0 or start + cur_len > max_memory:
+                    raise ValueError("LODA loop fragment out of bounds")
+                for i in range(cur_len):
+                    lhs = mem.get(start + i, 0)
+                    if lhs < 0:
+                        descended = False
+                        break
+                    rhs = saved_frag[i]
+                    if lhs < rhs:
+                        descended = True
+                        break
+                    if rhs < lhs:
+                        descended = False
+                        break
+            if descended:
+                new_frag = [mem.get(start + i, 0) for i in range(cur_len)]
+                loop_stack[-1] = (lpb_pc, dict(mem), new_frag, cur_len)
+                pc_next = lpb_pc + 1
+            else:
+                mem = saved_mem
+                loop_stack.pop()
+        elif op in _LODA_REGION_OPS:
+            start = get_addr(tgt)
+            length = get_val(src)
+            rng = mem_range(start, length)
+            if op == "clr":
+                for idx in rng:
+                    mem.pop(idx, None)
+            elif op == "fil":
+                fill_v = mem.get(start, 0)
+                for idx in rng:
+                    if fill_v == 0:
+                        mem.pop(idx, None)
+                    else:
+                        mem[idx] = fill_v
+            elif op == "rol" and rng.stop > rng.start:
+                leftmost = mem.get(rng.start, 0)
+                for idx in range(rng.start, rng.stop - 1):
+                    v = mem.get(idx + 1, 0)
+                    mem.pop(idx, None) if v == 0 else mem.__setitem__(idx, v)
+                mem.pop(rng.stop - 1, None) if leftmost == 0 else mem.__setitem__(rng.stop - 1, leftmost)
+            elif op == "ror" and rng.stop > rng.start:
+                rightmost = mem.get(rng.stop - 1, 0)
+                for idx in range(rng.stop - 1, rng.start, -1):
+                    v = mem.get(idx - 1, 0)
+                    mem.pop(idx, None) if v == 0 else mem.__setitem__(idx, v)
+                mem.pop(rng.start, None) if rightmost == 0 else mem.__setitem__(rng.start, rightmost)
+        elif op == "seq":
+            arg_val = get_val(tgt)
+            seq_id = get_val(src)
+            if seq_lookup is None:
+                raise ValueError(f"LODA seq A{seq_id:06d} requested without seq_lookup")
+            val = seq_lookup(seq_id, arg_val) if callable(seq_lookup) else seq_lookup[seq_id][arg_val]
+            set_val(tgt, val)
+        else:
+            set_val(tgt, _eval_loda_arith(op, get_val(tgt), get_val(src)))
+        steps += 1
+        if steps > max_steps:
+            raise ValueError(f"LODA step limit exceeded ({max_steps})")
+        pc = pc_next
+    return mem.get(0, 0), steps
+
+
+def run_loda(program: str, count: int = 20, offset: int | None = None,
+             max_steps: int = 200_000, max_memory: int = 10_000,
+             seq_lookup=None) -> list[int]:
+    """Run a LODA assembly program in pure Python for `count` terms under strict
+    step and memory bounds, starting at `offset` (or `#offset` in `program`, else 0)."""
+    if count < 0:
+        raise ValueError("LODA count must be non-negative")
+    parsed_offset, ops = _parse_loda(program)
+    start = parsed_offset if offset is None else offset
+    return [_loda_exec_ops(ops, start + i, max_steps, max_memory, seq_lookup)[0]
+            for i in range(count)]
+
+
+# --------------------------------------------------------------------------- #
 # self-test: each statement with a case it fails on
 # --------------------------------------------------------------------------- #
 
@@ -1284,6 +1722,45 @@ def selftest() -> int:
            verdict(confront([0] * 50, cat2), terms=[0] * 50) == "CONSTANT"
            and generate("excluded-digits", 2, 60) == [0] * 60)
     expect("twin: a run found nowhere is ABSENT", verdict(confront([2, 71, 828, 18, 28, 45, 90, 4, 5, 23], cat2)) == "ABSENT")
+
+    def fails_loda(prog: str, count: int = 4, **kw) -> bool:
+        try:
+            run_loda(prog, count, **kw)
+            return False
+        except ValueError:
+            return True
+
+    fact_prog = "; factorial A000142\nmov $1,1\nlpb $0\n  mul $1,$0\n  sub $0,1\nlpe\nmov $0,$1"
+    fib_prog = "#offset 0\nmov $2,1\nlpb $0\n  sub $0,1\n  add $1,$2\n  mov $3,$1\n  mov $1,$2\n  mov $2,$3\nlpe\nmov $0,$1"
+    op_prog = (
+        "mov $1,360 | dif $1,3 | dif $1,7 | dir $1,2 | lex $1,3 | "
+        "add $1,5 | bin $1,2 | fac $1,2 | add $1,100 | nrt $1,2 | "
+        "dgs $1,10 | dgr $1,10 | mov $2,16 | log $2,2 | add $0,$1 | add $0,$2"
+    )
+    indirect_prog = "mov $1,3 | mov $3,42 | mov $2,$$1 | add $0,$2 | trn $0,10"
+    region_prog = "mov $1,2 | fil $1,3 | mov $2,3 | mov $3,4 | rol $1,3 | ror $1,2 | clr $1,1 | mov $0,$2"
+    # Multi-cell lpb $0,2 descending (a, b): when b > 0 decrement b; else decrement a and set b=2 -> (a+1)*3 - 1 steps
+    multi_lpb = "mov $1,2\nlpb $0,2\n  add $2,1\n  mov $3,$1\n  bin $3,1\n  equ $3,0\n  lpb $3\n    sub $0,1\n    mov $1,3\n    sub $3,1\n  lpe\n  sub $1,1\nlpe\nmov $0,$2"
+    cat_loda = [("A000142", "," + ",".join(map(str, run_loda(fact_prog, 22))) + ",")]
+    expect("LODA runs factorial (A000142), Fibonacci with lpe rollback (A000045), offsets, indirect cells, region ops, and multi-cell loops",
+           run_loda(fact_prog, 8) == [1, 1, 2, 6, 24, 120, 720, 5040]
+           and run_loda(fib_prog, 10) == [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]
+           and run_loda("#offset 1\nmul $0,$0", 5) == [1, 4, 9, 16, 25]
+           and run_loda(op_prog, 1) == [13]
+           and run_loda(indirect_prog, 3) == [32, 33, 34]
+           and run_loda(region_prog, 1) == [3]
+           and run_loda(multi_lpb, 4) == [2, 5, 8, 11]
+           and verdict(confront(run_loda(fact_prog, 22), cat_loda), enough=20, terms=run_loda(fact_prog, 22)) == "AGREES")
+    expect("LODA div/mod truncate toward zero like loda-cpp and dif does divide-if-exact",
+           run_loda("mov $1,-7 | div $1,3 | mov $2,-7 | mod $2,3 | mov $3,12 | dif $3,3 | dif $3,5 | mul $1,100 | add $1,$2 | add $1,$3 | mov $0,$1", 1) == [-197])
+    expect("LODA rollback twin: aborted lpe body does not keep partial side-effects",
+           run_loda("mov $1,5 | lpb $0 | sub $0,1 | add $1,10 | lpe | mov $0,$1", 2) == [5, 15])
+    expect("LODA syntax, div-by-zero, negative register, and step-budget runaway twins all fail with ValueError",
+           fails_loda("lpe")
+           and fails_loda("lpb $0\nadd $0,1")
+           and fails_loda("div $0,0")
+           and fails_loda("mov $-1,5")
+           and fails_loda("mov $1,1000 | lpb $1 | sub $1,1 | lpe", 1, max_steps=50))
     print("PASS  every statement holds and every twin fails as it should." if not bad
           else "FAIL  see BROKEN above.")
     return 1 if bad else 0
@@ -1341,6 +1818,13 @@ def main(argv=None) -> int:
     dv.add_argument("rule_b", choices=sorted(RULES))
     dv.add_argument("--base", type=int, default=10)
     dv.add_argument("--terms", type=int, default=400)
+    ld = sub.add_parser("loda", help="evaluate a LODA assembly program (file path or inline code)")
+    ld.add_argument("program", help="path to a .asm file, or inline LODA instructions")
+    ld.add_argument("--terms", type=int, default=20, help="how many terms to generate")
+    ld.add_argument("--offset", type=int, default=None, help="override #offset directive (default 0)")
+    ld.add_argument("--max-steps", type=int, default=200_000, help="maximum LODA steps allowed per term")
+    ld.add_argument("--oeis", help="optional path to stripped.gz to confront generated terms against")
+    ld.add_argument("--names", help="optional path to names.gz")
     sub.add_parser("rules", help="list the rules")
     sub.add_parser("selftest", help="every statement with a case it fails on")
     a = ap.parse_args(argv)
@@ -1388,6 +1872,27 @@ def main(argv=None) -> int:
                 v = verdict(hits, terms=left)
                 best = [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]
                 print(f"    looked up: {v}" + "".join(f"; {h['a']} agrees on all {h['agree']} terms compared" for h in best))
+        return 0
+    if a.cmd == "loda":
+        src = a.program
+        if os.path.isfile(src):
+            with open(src, "rt", encoding="utf-8", errors="replace") as fh:
+                src = fh.read()
+        try:
+            terms = run_loda(src, a.terms, offset=a.offset, max_steps=a.max_steps)
+        except ValueError as exc:
+            print(exc)
+            return 2
+        off = _parse_loda(src)[0] if a.offset is None else a.offset
+        print(f"LODA offset {off}, {len(terms)} term(s): {', '.join(map(str, terms))}")
+        if a.oeis and len(terms) >= 10:
+            catalogue = load_terms(a.oeis)
+            names = load_names(a.names) if a.names else {}
+            hits = confront(terms, catalogue)
+            v = verdict(hits, terms=terms)
+            print(f"verdict: {v}")
+            for h in [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]:
+                print(f"  {h['a']} agrees on all {h['agree']} terms compared: {names.get(h['a'], '')[:66]}")
         return 0
     if a.cmd == "scene":
         try:
