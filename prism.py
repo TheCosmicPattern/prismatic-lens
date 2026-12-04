@@ -1331,7 +1331,25 @@ def _loda_exec_ops(ops: list[tuple], n: int, max_steps: int, max_memory: int,
             seq_id = get_val(src)
             if seq_lookup is None:
                 raise ValueError(f"LODA seq A{seq_id:06d} requested without seq_lookup")
-            val = seq_lookup(seq_id, arg_val) if callable(seq_lookup) else seq_lookup[seq_id][arg_val]
+            if seq_id < 0 or arg_val < 0:
+                raise ValueError(f"LODA seq A{seq_id:06d}[{arg_val}] out of bounds")
+            if callable(seq_lookup):
+                try:
+                    val = seq_lookup(seq_id, arg_val)
+                except (KeyError, IndexError) as exc:
+                    raise ValueError(f"LODA seq A{seq_id:06d}[{arg_val}] unavailable") from exc
+                if val is None:
+                    raise ValueError(f"LODA seq A{seq_id:06d}[{arg_val}] unavailable")
+            else:
+                seq_key = seq_id if seq_id in seq_lookup else f"A{seq_id:06d}"
+                if seq_key not in seq_lookup:
+                    raise ValueError(f"LODA seq A{seq_id:06d} not found in seq_lookup")
+                seq_terms = seq_lookup[seq_key]
+                if arg_val >= len(seq_terms):
+                    raise ValueError(
+                        f"LODA seq A{seq_id:06d}[{arg_val}] out of range (have {len(seq_terms)} terms)"
+                    )
+                val = seq_terms[arg_val]
             set_val(tgt, val)
         else:
             set_val(tgt, _eval_loda_arith(op, get_val(tgt), get_val(src)))
@@ -1761,6 +1779,15 @@ def selftest() -> int:
            and fails_loda("div $0,0")
            and fails_loda("mov $-1,5")
            and fails_loda("mov $1,1000 | lpb $1 | sub $1,1 | lpe", 1, max_steps=50))
+    seq_terms = {45: [0, 1, 1, 2, 3, 5], "A000040": [2, 3, 5, 7, 11]}
+    expect("LODA seq opcode resolves dict (int or A-number) and callable lookups, and refuses missing or out-of-range lookups cleanly",
+           run_loda("seq $0,45", 6, seq_lookup=seq_terms) == [0, 1, 1, 2, 3, 5]
+           and run_loda("seq $0,40", 5, seq_lookup=seq_terms) == [2, 3, 5, 7, 11]
+           and run_loda("seq $0,45", 4, seq_lookup=lambda sid, idx: seq_terms[sid][idx]) == [0, 1, 1, 2]
+           and fails_loda("seq $0,45", 1)
+           and fails_loda("seq $0,999999", 1, seq_lookup=seq_terms)
+           and fails_loda("seq $0,45", 7, seq_lookup=seq_terms)
+           and fails_loda("sub $0,1 | seq $0,45", 1, seq_lookup=seq_terms))
     print("PASS  every statement holds and every twin fails as it should." if not bad
           else "FAIL  see BROKEN above.")
     return 1 if bad else 0
@@ -1878,21 +1905,40 @@ def main(argv=None) -> int:
         if os.path.isfile(src):
             with open(src, "rt", encoding="utf-8", errors="replace") as fh:
                 src = fh.read()
+        catalogue = load_terms(a.oeis) if a.oeis else None
+        seq_lookup_fn = None
+        if catalogue is not None:
+            cat_rows = dict(catalogue)
+            cat_cache: dict[int, list[int]] = {}
+
+            def seq_lookup_fn(sid: int, idx: int) -> int:
+                if sid not in cat_cache:
+                    anum = f"A{sid:06d}"
+                    raw_row = cat_rows.get(anum)
+                    if raw_row is None:
+                        raise ValueError(f"LODA seq {anum} not found in {a.oeis}")
+                    cat_cache[sid] = [int(x) for x in raw_row.strip(",").split(",") if x.lstrip("-").isdigit()]
+                vals = cat_cache[sid]
+                if idx < 0 or idx >= len(vals):
+                    raise ValueError(f"LODA seq A{sid:06d}[{idx}] out of range in {a.oeis} (have {len(vals)} terms)")
+                return vals[idx]
         try:
-            terms = run_loda(src, a.terms, offset=a.offset, max_steps=a.max_steps)
+            terms = run_loda(src, a.terms, offset=a.offset, max_steps=a.max_steps, seq_lookup=seq_lookup_fn)
         except ValueError as exc:
             print(exc)
             return 2
         off = _parse_loda(src)[0] if a.offset is None else a.offset
         print(f"LODA offset {off}, {len(terms)} term(s): {', '.join(map(str, terms))}")
-        if a.oeis and len(terms) >= 10:
-            catalogue = load_terms(a.oeis)
-            names = load_names(a.names) if a.names else {}
-            hits = confront(terms, catalogue)
-            v = verdict(hits, terms=terms)
-            print(f"verdict: {v}")
-            for h in [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]:
-                print(f"  {h['a']} agrees on all {h['agree']} terms compared: {names.get(h['a'], '')[:66]}")
+        if catalogue is not None:
+            if len(terms) < 10:
+                print(f"verdict: skipped OEIS confrontation (need at least 10 terms; got {len(terms)})")
+            else:
+                names = load_names(a.names) if a.names else {}
+                hits = confront(terms, catalogue)
+                v = verdict(hits, terms=terms)
+                print(f"verdict: {v}")
+                for h in [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]:
+                    print(f"  {h['a']} agrees on all {h['agree']} terms compared: {names.get(h['a'], '')[:66]}")
         return 0
     if a.cmd == "scene":
         try:
