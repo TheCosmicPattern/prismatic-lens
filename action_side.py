@@ -35,7 +35,7 @@ from itertools import combinations, product
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))      # isolated mode (-I) still finds prism.py
-from prism import cycle_lengths, scene, signature  # noqa: E402
+from prism import cycle_lengths, divisors, scene, signature, totient  # noqa: E402
 
 LABEL = {1: 0b0000, 2: 0b0001, 3: 0b0010, 4: 0b0100, 5: 0b1000, 6: 0b1111}
 PAIRS = list(combinations(range(4), 2))
@@ -110,6 +110,39 @@ def table(move: dict[int, int]) -> dict:
 def remainder_move(b: int = 10, n: int = 7) -> dict[int, int]:
     orbit = scene(b, n)["orbit"]
     return {orbit[i]: orbit[(i + 1) % len(orbit)] for i in range(len(orbit))}
+
+
+def rotate_complement_step(word: int, width: int) -> int:
+    """On `width`-bit words: rotate one place, then complement every bit.
+
+    For width = 3 on the non-zero words 1..6, rotating left by 1 doubles
+    modulo 7 and complementing subtracts from 7, giving multiplication by -2
+    modulo 7 (the inverse of the base-10 remainder order 1 -> 3 -> 2 -> 6 -> 4 -> 5 -> 1,
+    and directly the base-5 remainder order 1 -> 5 -> 4 -> 6 -> 2 -> 3 -> 1)."""
+    mask = (1 << width) - 1
+    rot = ((word << 1) | (word >> (width - 1))) & mask
+    return rot ^ mask
+
+
+def rotate_complement_cycles(width: int) -> int:
+    """Number of cycles of 'rotate one place, then complement every bit' on all
+    2^width `width`-bit words, by Burnside's lemma.
+
+    - Even `width`: the move has order `width`, and every power k fixes
+      2^gcd(width, k) words, giving the binary necklace count (A000031):
+      (1 / width) * sum_{d | width} phi(width / d) * 2^d.
+    - Odd `width`: the move has order 2 * width; odd powers fix no word (an
+      odd-length rotation orbit cannot absorb an odd number of bit flips),
+      while even powers fix 2^gcd(width, k) words, giving half the necklace
+      count (A000013): (1 / (2 * width)) * sum_{d | width} phi(width / d) * 2^d.
+
+    For width = 1, 2, 3, 4, 5, 6, 7, 8 this gives 1, 3, 2, 6, 4, 14, 10, 36."""
+    if width < 1:
+        raise ValueError("width must be at least 1")
+    total = sum(totient(width // d) * (1 << d) for d in divisors(width))
+    denom = width if width % 2 == 0 else 2 * width
+    assert total % denom == 0
+    return total // denom
 
 
 def _profile(lengths: list[int]) -> str:
@@ -221,6 +254,27 @@ def selftest() -> int:
            "from the counted numbers. Choosing 5 and 7 is a choice; nothing computed here makes it the only one",
            (len(spread), per_line, zeros, ones) == (5, {3}, {7}, {8})
            and readings == {142857, 142858, 142837, 142838})
+    # The remainder order named as a bit move: rotate one place, then complement every bit (x -> -2x mod 7 on 3-bit words)
+    expect("on 3-bit words 1..6, rotate one place then complement is multiplication by -2 mod 7 (the inverse of "
+           "1 -> 3 -> 2 -> 6 -> 4 -> 5 -> 1, and directly the base-5 remainder order of 1/7)",
+           all(rotate_complement_step(x, 3) == (-2 * x) % 7 for x in range(1, 7))
+           and all(rotate_complement_step(move[x], 3) == x for x in range(1, 7))
+           and scene(5, 7)["orbit"] == [1, 5, 4, 6, 2, 3])
+    direct_counts = [len(cycle_lengths({w: rotate_complement_step(w, n) for w in range(1 << n)})) for n in range(1, 13)]
+    burnside_counts = [rotate_complement_cycles(n) for n in range(1, 13)]
+    expect("Burnside cycle count of rotate-then-complement on n-bit words matches direct enumeration for n = 1..12 "
+           "and begins 1, 3, 2, 6, 4, 14, 10, 36 (odd terms A000013, even terms A000031)",
+           direct_counts == burnside_counts
+           and burnside_counts[:8] == [1, 3, 2, 6, 4, 14, 10, 36])
+    pure_rot_counts = [
+        len(cycle_lengths({w: ((w << 1) | (w >> (n - 1))) & ((1 << n) - 1) for w in range(1 << n)}))
+        for n in range(1, 9)
+    ]
+    expect("twin: pure rotation without complement gives A000031 at odd n too (2, 3, 4, 6, 8, 14, 20, 36), "
+           "double rotate-then-complement at every odd width",
+           pure_rot_counts == [2, 3, 4, 6, 8, 14, 20, 36]
+           and all(pure_rot_counts[n - 1] == 2 * burnside_counts[n - 1] for n in (1, 3, 5, 7))
+           and all(pure_rot_counts[n - 1] == burnside_counts[n - 1] for n in (2, 4, 6, 8)))
     print("PASS  every statement holds and every twin fails as it should." if not bad else "FAIL  see BROKEN above.")
     return 1 if bad else 0
 

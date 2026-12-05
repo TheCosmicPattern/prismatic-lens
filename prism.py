@@ -313,6 +313,46 @@ def signature(lengths: list[int], m: int) -> dict[int, int]:
     return {d: totient(d) * sum(1 for L in lengths if L % d == 0) for d in divisors(m)}
 
 
+def separation_profile(b: int, n: int) -> dict:
+    """How ties between positions of one period of 1/n in base b resolve as
+    consecutive-digit window width grows from 1 to the separation width.
+
+    At each width w, each position i is read by its cyclic w-digit window.
+    `ties_by_width[w - 1]` counts ordered pairs of distinct positions still
+    sharing the same w-digit window (`U_w`), and `excluded_by_width[w - 1]`
+    counts ordered pairs already told apart (`E_w = m(m - 1) - U_w`), so
+    U_w + E_w = m(m - 1) and every newly separated pair transfers one-for-one
+    from U to E (`Delta E = -Delta U`). `total_ties` is the sum of U_w across
+    all widths until U_w = 0."""
+    s = scene(b, n)
+    m, dg = s["period"], s["digits"]
+    total_pairs = m * (m - 1)
+    ties_by_width: list[int] = []
+    excluded_by_width: list[int] = []
+    distinct_by_width: list[int] = []
+    for w in range(1, m + 1):
+        counts: dict[tuple[int, ...], int] = {}
+        for i in range(m):
+            key = tuple(dg[(i + j) % m] for j in range(w))
+            counts[key] = counts.get(key, 0) + 1
+        u = sum(c * (c - 1) for c in counts.values())
+        ties_by_width.append(u)
+        excluded_by_width.append(total_pairs - u)
+        distinct_by_width.append(len(counts))
+        if u == 0:
+            break
+    resolved_by_step = [ties_by_width[i] - ties_by_width[i + 1] for i in range(len(ties_by_width) - 1)]
+    return {
+        "separation": len(ties_by_width),
+        "ties_by_width": ties_by_width,
+        "excluded_by_width": excluded_by_width,
+        "distinct_by_width": distinct_by_width,
+        "resolved_by_step": resolved_by_step,
+        "total_ties": sum(ties_by_width),
+        "conservation_holds": all(u + e == total_pairs for u, e in zip(ties_by_width, excluded_by_width)),
+    }
+
+
 def alignments(b: int, n: int) -> dict:
     """One period of 1/n in base b, read as a scene.
 
@@ -505,6 +545,8 @@ RULES = {
                      lambda b, k: [len(alignments(b, n)["excluded"]) for n in _coprime_from(b, k)]),
     "separation":   ("a(n) = least number of consecutive digits of the repeating block of 1/n that tells every position apart, n coprime to b, n >= 2",
                      lambda b, k: [alignments(b, n)["separation"] for n in _coprime_from(b, k)]),
+    "separation-profile": ("a(n) = total unresolved ordered tie pairs summed across consecutive-digit widths 1..separation of the repeating block of 1/n, n coprime to b, n >= 2",
+                     lambda b, k: [separation_profile(b, n)["total_ties"] for n in _coprime_from(b, k)]),
     "digit-sum":    ("a(n) = sum of the digits of the repeating block of 1/n, n coprime to b, n >= 2",
                      lambda b, k: [sum(scene(b, n)["digits"]) for n in _coprime_from(b, k)]),
     "reduction-track": ("a(n) = length of the cycle of: start at 1, add n, divide out every factor b, repeat; n coprime to b, n >= 2",
@@ -1871,6 +1913,24 @@ def selftest() -> int:
     a101 = alignments(10, 101)
     expect("twin: 1/101 = 0.(0099) needs two digits to tell positions apart, and four ordered pairs of positions share a digit",
            a101["separation"] == 2 and a101["ties"] == 4 and a101["excluded"] == [1, 2, 3, 4, 5, 6, 7, 8])
+    sp7, sp101, sp999, sp1001 = (separation_profile(10, n) for n in (7, 101, 999, 1001))
+    expect("separation profile tracks unresolved ties U_w across widths with U_w + E_w = m(m-1) at every step: "
+           "1/7 is [0], 1/101 is [4, 0], 1/1001 is [12, 4, 0] (sum 16)",
+           sp7["ties_by_width"] == [0] and sp7["total_ties"] == 0
+           and sp101["ties_by_width"] == [4, 0] and sp101["resolved_by_step"] == [4]
+           and sp1001["ties_by_width"] == [12, 4, 0] and sp1001["total_ties"] == 16 and sp1001["resolved_by_step"] == [8, 4]
+           and all(
+               p["conservation_holds"]
+               and p["ties_by_width"][-1] == 0
+               and p["ties_by_width"][0] == alignments(b, n)["ties"]
+               and p["separation"] == alignments(b, n)["separation"]
+               and all(p["ties_by_width"][i] >= p["ties_by_width"][i + 1] for i in range(len(p["ties_by_width"]) - 1))
+               for b, n in small for p in [separation_profile(b, n)]
+           ))
+    expect("twin: two moduli with the same separation width 2 can have different separation-profile totals "
+           "(1/999 = 0.(001) has total 2, 1/101 = 0.(0099) has total 4)",
+           sp999["separation"] == sp101["separation"] == 2 and sp999["total_ties"] == 2 != sp101["total_ties"] == 4
+           and generate("separation-profile", 10, 5) == [0, 0, 0, 0, 0])
     def _closed(b, n):
         seen = set(scene(b, n)["digits"])
         gone = set(range(b)) - seen
