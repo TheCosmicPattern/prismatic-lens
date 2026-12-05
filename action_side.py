@@ -31,7 +31,7 @@ Standard library only. Everything here is finite and exhaustive: no sampling.
 from __future__ import annotations
 
 import sys
-from itertools import combinations, product
+from itertools import combinations, permutations, product
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))      # isolated mode (-I) still finds prism.py
@@ -143,6 +143,242 @@ def rotate_complement_cycles(width: int) -> int:
     denom = width if width % 2 == 0 else 2 * width
     assert total % denom == 0
     return total // denom
+
+
+def s8_realization() -> dict:
+    """Realize the 15 words, 15 readers, 105 contacts, 120 sections, and 28
+    alternating forms inside the S_8 action on the 30 extended [8,4,4] binary
+    Hamming codes on 8 positions.
+
+    Under A_8, the 30 codes split into two orbits of 15 (side A = words,
+    side B = readers), intersecting opposite-side codes in 8 codewords (105
+    contacts) or 2 codewords (120 sections). Every permutation sigma in S_8
+    induces a matrix P(sigma) in GL(4,2) (each of the 20,160 matrices once
+    for an even permutation and once for an odd permutation), obeying the
+    inverse-seat law:
+      - even sigma: P(sigma^-1) = P(sigma)^-1
+      - odd  sigma: P(sigma^-1) = P(sigma)^T
+    The 28 single transpositions of S_8 map bijectively onto the 28
+    non-degenerate alternating forms (lenses) on F_2^4."""
+    rows = [
+        0b11111111,
+        sum(1 << s for s in range(8) if (s >> 0) & 1),
+        sum(1 << s for s in range(8) if (s >> 1) & 1),
+        sum(1 << s for s in range(8) if (s >> 2) & 1),
+    ]
+    c0 = frozenset(
+        (rows[0] if (m & 1) else 0) ^ (rows[1] if (m & 2) else 0)
+        ^ (rows[2] if (m & 4) else 0) ^ (rows[3] if (m & 8) else 0)
+        for m in range(16)
+    )
+
+    def apply_perm(perm: tuple[int, ...], code: frozenset[int]) -> frozenset[int]:
+        out = []
+        for cw in code:
+            ncw = 0
+            for i in range(8):
+                if (cw >> i) & 1:
+                    ncw |= 1 << perm[i]
+            out.append(ncw)
+        return frozenset(out)
+
+    side_map: dict[frozenset[int], int] = {c0: 0}
+    stack = [c0]
+    for_gens = ((1, 0, 2, 3, 4, 5, 6, 7), (1, 2, 3, 4, 5, 6, 7, 0))
+    while stack:
+        cur = stack.pop()
+        cs = side_map[cur]
+        for g in for_gens:
+            nxt = apply_perm(g, cur)
+            if nxt not in side_map:
+                side_map[nxt] = cs ^ 1
+                stack.append(nxt)
+
+    side_a = sorted((c for c, s in side_map.items() if s == 0), key=sorted)
+    side_b = sorted((c for c, s in side_map.items() if s == 1), key=sorted)
+
+    # Lines of PG(3,2) on side A: triples sharing a 4-codeword intersection
+    line_map: dict[frozenset[int], set[int]] = {}
+    for i, a1 in enumerate(side_a):
+        for j in range(i + 1, 15):
+            line_map.setdefault(a1 & side_a[j], set()).update((i, j))
+    third: dict[tuple[int, int], int] = {}
+    for pts in line_map.values():
+        a, b, c = sorted(pts)
+        third[(a, b)] = third[(b, a)] = c
+        third[(a, c)] = third[(c, a)] = b
+        third[(b, c)] = third[(c, b)] = a
+
+    vec_to_a: dict[int, int] = {}
+    a_to_vec: dict[int, int] = {}
+
+    def assign(vec: int, idx: int) -> None:
+        vec_to_a[vec] = idx
+        a_to_vec[idx] = vec
+
+    assign(1, 0)
+    assign(2, 1)
+    assign(3, third[(0, 1)])
+    e3 = next(i for i in range(15) if i not in a_to_vec)
+    assign(4, e3)
+    for v in (1, 2, 3):
+        assign(4 ^ v, third[(e3, vec_to_a[v])])
+    e4 = next(i for i in range(15) if i not in a_to_vec)
+    assign(8, e4)
+    for v in range(1, 8):
+        assign(8 ^ v, third[(e4, vec_to_a[v])])
+
+    b_to_reader: dict[int, int] = {}
+    for bi, bcode in enumerate(side_b):
+        zeros = {a_to_vec[ai] for ai, acode in enumerate(side_a) if len(acode & bcode) == 8}
+        b_to_reader[bi] = next(r for r in WORDS if {w for w in WORDS if reads(r, w) == 0} == zeros)
+
+    a_idx = {c: a_to_vec[i] for i, c in enumerate(side_a)}
+    b_idx = {c: b_to_reader[i] for i, c in enumerate(side_b)}
+    basis_codes = [side_a[vec_to_a[1 << bit]] for bit in range(4)]
+
+    def mat_mul_vec(cols: tuple[int, ...], v: int) -> int:
+        out = 0
+        for bit in range(4):
+            if (v >> bit) & 1:
+                out ^= cols[bit]
+        return out
+
+    def mat_transpose(cols: tuple[int, ...]) -> tuple[int, ...]:
+        return tuple(
+            sum(((cols[j] >> i) & 1) << j for j in range(4))
+            for i in range(4)
+        )
+
+    def mat_mul(m1: tuple[int, ...], m2: tuple[int, ...]) -> tuple[int, ...]:
+        return tuple(mat_mul_vec(m1, m2[j]) for j in range(4))
+
+    def mat_inv(cols: tuple[int, ...]) -> tuple[int, ...]:
+        back = {mat_mul_vec(cols, v): v for v in range(16)}
+        return tuple(back[1 << bit] for bit in range(4))
+
+    perm_to_mat: dict[tuple[int, ...], tuple[bool, tuple[int, ...]]] = {}
+    even_mats: set[tuple[int, ...]] = set()
+    odd_mats: set[tuple[int, ...]] = set()
+    for perm in permutations(range(8)):
+        m0, m1, m2, m3, m4, m5, m6, m7 = (1 << p for p in perm)
+        lo = [((x & 1) * m0) | (((x >> 1) & 1) * m1) | (((x >> 2) & 1) * m2) | (((x >> 3) & 1) * m3) for x in range(16)]
+        hi = [((x & 1) * m4) | (((x >> 1) & 1) * m5) | (((x >> 2) & 1) * m6) | (((x >> 3) & 1) * m7) for x in range(16)]
+        c0_img = frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[0])
+        if c0_img in a_idx:
+            cols = (
+                a_idx[c0_img],
+                a_idx[frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[1])],
+                a_idx[frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[2])],
+                a_idx[frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[3])],
+            )
+            even_mats.add(cols)
+            perm_to_mat[perm] = (False, cols)
+        else:
+            cols = (
+                b_idx[c0_img],
+                b_idx[frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[1])],
+                b_idx[frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[2])],
+                b_idx[frozenset(lo[cw & 15] | hi[cw >> 4] for cw in basis_codes[3])],
+            )
+            odd_mats.add(cols)
+            perm_to_mat[perm] = (True, cols)
+
+    even_inv_ok = odd_t_ok = odd_inv_ok = 0
+    for perm, (odd, cols) in perm_to_mat.items():
+        inv_p = [0] * 8
+        for i, j in enumerate(perm):
+            inv_p[j] = i
+        _, inv_cols = perm_to_mat[tuple(inv_p)]
+        if not odd:
+            if inv_cols == mat_inv(cols):
+                even_inv_ok += 1
+        else:
+            if inv_cols == mat_transpose(cols):
+                odd_t_ok += 1
+            if inv_cols == mat_inv(cols):
+                odd_inv_ok += 1
+
+    alt_set = set()
+    for co in LENSES:
+        cols = [0, 0, 0, 0]
+        for c, (i, j) in zip(co, PAIRS):
+            if c:
+                cols[i] |= 1 << j
+                cols[j] |= 1 << i
+        alt_set.add(tuple(cols))
+
+    transp_mats: set[tuple[int, ...]] = set()
+    for i, j in combinations(range(8), 2):
+        p = list(range(8))
+        p[i], p[j] = p[j], p[i]
+        odd, cols = perm_to_mat[tuple(p)]
+        assert odd
+        transp_mats.add(cols)
+
+    involutory_lenses = sum(1 for cols in alt_set if mat_mul(cols, cols) == (1, 2, 4, 8))
+    return {
+        "codes": len(side_map),
+        "side_a": len(side_a),
+        "side_b": len(side_b),
+        "contacts": sum(1 for a in side_a for b in side_b if len(a & b) == 8),
+        "sections": sum(1 for a in side_a for b in side_b if len(a & b) == 2),
+        "lines": len(line_map),
+        "lines_xor_zero": all((a_to_vec[a] ^ a_to_vec[b] ^ a_to_vec[c]) == 0 for a, b, c in map(sorted, line_map.values())),
+        "even_mats": len(even_mats),
+        "odd_mats": len(odd_mats),
+        "even_inv_ok": even_inv_ok,
+        "odd_t_ok": odd_t_ok,
+        "odd_inv_ok": odd_inv_ok,
+        "transpositions_equal_lenses": transp_mats == alt_set and len(transp_mats) == 28,
+        "involutory_lenses": involutory_lenses,
+    }
+
+
+def fano_remainder_action() -> dict:
+    """Action of the base-10 remainder map x -> 3x (mod 7), fixing 7, on all 30
+    Fano planes (Steiner triple systems STS(7)) on {1..7}.
+
+    The 30 Fano planes decompose into three 2-cycles and four 6-cycles.
+    Exactly two Fano planes are shift-invariant modulo 7 (the difference sets
+    {1, 2, 4} and {3, 5, 6}); the remainder map swaps them, while doubling
+    (x -> 2x mod 7) fixes both. Their 7x7 cross-incidence matrix B = A_+ A_-^T
+    satisfies B B^T = B^T B = 4I + 11J."""
+    base = frozenset(
+        frozenset((a, b, a ^ b))
+        for a in range(1, 8) for b in range(a + 1, 8)
+        if (a ^ b) > b
+    )
+
+    def act(pmap: dict[int, int], fano: frozenset[frozenset[int]]) -> frozenset[frozenset[int]]:
+        return frozenset(frozenset(pmap[x] for x in line) for line in fano)
+
+    all_fanos = {act({i + 1: p[i] for i in range(7)}, base) for p in permutations(range(1, 8))}
+    t_map = {**remainder_move(10, 7), 7: 7}
+    dbl_map = {x: (2 * x) % 7 for x in range(1, 7)}
+    dbl_map[7] = 7
+    shift = {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 1}
+
+    orbits_t = cycle_lengths({f: act(t_map, f) for f in all_fanos})
+    cyclic = [f for f in all_fanos if act(shift, f) == f]
+    t_swaps_cyclic = len(cyclic) == 2 and act(t_map, cyclic[0]) == cyclic[1] and act(t_map, cyclic[1]) == cyclic[0]
+    dbl_fixes_cyclic = all(act(dbl_map, f) == f for f in cyclic)
+
+    lp = [{((k + d - 1) % 7) + 1 for d in (1, 2, 4)} for k in range(7)]
+    lm = [{((k + d - 1) % 7) + 1 for d in (3, 5, 6)} for k in range(7)]
+    cross = [[len(lp[i] & lm[j]) for j in range(7)] for i in range(7)]
+    cross_sq = [[sum(cross[i][k] * cross[j][k] for k in range(7)) for j in range(7)] for i in range(7)]
+    same_sq = [[len(lp[i] & lp[j]) for j in range(7)] for i in range(7)]
+    return {
+        "count": len(all_fanos),
+        "orbits": orbits_t,
+        "signature": signature(orbits_t, 6),
+        "cyclic_count": len(cyclic),
+        "t_swaps_cyclic": t_swaps_cyclic,
+        "dbl_fixes_cyclic": dbl_fixes_cyclic,
+        "cross_bbt": cross_sq,
+        "same_aat": same_sq,
+    }
 
 
 def _profile(lengths: list[int]) -> str:
@@ -275,6 +511,35 @@ def selftest() -> int:
            pure_rot_counts == [2, 3, 4, 6, 8, 14, 20, 36]
            and all(pure_rot_counts[n - 1] == 2 * burnside_counts[n - 1] for n in (1, 3, 5, 7))
            and all(pure_rot_counts[n - 1] == burnside_counts[n - 1] for n in (2, 4, 6, 8)))
+    # S_8 realization on the 30 extended [8,4,4] binary Hamming codes
+    s8 = s8_realization()
+    expect("the 30 extended [8,4,4] Hamming codes split under A_8 into 15 words and 15 readers, with 105 contacts "
+           "(intersection 8), 120 sections (intersection 2), and 35 PG(3,2) lines XORing to zero",
+           (s8["codes"], s8["side_a"], s8["side_b"]) == (30, 15, 15)
+           and (s8["contacts"], s8["sections"], s8["lines"]) == (105, 120, 35)
+           and s8["lines_xor_zero"])
+    expect("every one of the 40,320 permutations of S_8 induces a matrix in GL(4,2) (20,160 even and 20,160 odd), "
+           "obeying the inverse-seat law: P(s^-1) = P(s)^-1 for even s, and P(s^-1) = P(s)^T for odd s",
+           (s8["even_mats"], s8["odd_mats"]) == (20160, 20160)
+           and s8["even_inv_ok"] == 20160 and s8["odd_t_ok"] == 20160)
+    expect("twin: P(s^-1) = P(s)^-1 fails on odd permutations, holding only on the 48 orthogonal matrices of O(4,2)",
+           s8["odd_inv_ok"] == 48)
+    expect("the 28 single transpositions of S_8 map bijectively onto the 28 non-degenerate alternating forms (lenses), "
+           "of which 4 are involutory (B^2 = I)",
+           s8["transpositions_equal_lenses"] and s8["involutory_lenses"] == 4)
+    # Action of x -> 3x (mod 7) on all 30 Fano planes on {1..7}
+    fano = fano_remainder_action()
+    expect("under x -> 3x (mod 7) fixing 7, the 30 Fano planes split into three 2-cycles and four 6-cycles "
+           "(signature 7 : 7 : 8 : 8), swapping the unique pair of shift-invariant cyclic Fano planes",
+           fano["count"] == 30 and fano["orbits"] == [2, 2, 2, 6, 6, 6, 6]
+           and tuple(fano["signature"][d] for d in (1, 2, 3, 6)) == (7, 7, 8, 8)
+           and fano["cyclic_count"] == 2 and fano["t_swaps_cyclic"])
+    expect("twin: doubling (x -> 2x mod 7, order 3) fixes both cyclic Fano planes instead of swapping them",
+           fano["dbl_fixes_cyclic"])
+    expect("the 7x7 cross-incidence matrix B = A_+ A_-^T of the cyclic Fano pair obeys B B^T = 4I + 11J "
+           "(diagonal 15, off-diagonal 11), while same-side A_+ A_+^T = 2I + J (diagonal 3, off-diagonal 1)",
+           all(fano["cross_bbt"][i][j] == (15 if i == j else 11) for i in range(7) for j in range(7))
+           and all(fano["same_aat"][i][j] == (3 if i == j else 1) for i in range(7) for j in range(7)))
     print("PASS  every statement holds and every twin fails as it should." if not bad else "FAIL  see BROKEN above.")
     return 1 if bad else 0
 
