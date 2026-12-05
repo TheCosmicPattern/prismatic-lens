@@ -77,7 +77,8 @@ Each rule is one sentence and one function. Nothing is fitted to a target.
 python3 prism.py rules
 python3 prism.py scan --oeis stripped.gz --names names.gz --fetch ~/.cache/prismatic-lens
 python3 prism.py residual half-turn no-fourth-root --base 2 --oeis stripped.gz
-python3 prism.py where --oeis stripped.gz
+python3 prism.py index --oeis stripped.gz --out ~/.cache/prismatic-lens/oeis.pidx
+python3 prism.py where --oeis stripped.gz --index ~/.cache/prismatic-lens/oeis.pidx
 python3 prism.py loda "mov \$1,1 | lpb \$0 | mul \$1,\$0 | sub \$0,1 | lpe | mov \$0,\$1" --terms 8
 ```
 
@@ -114,7 +115,7 @@ A search throws things away at particular places. Each of these was one, and eac
 | :--- | :--- |
 | give up when a candidate's listed terms ran out | its long list, fetched for that candidate alone (`--fetch`). The OEIS already serves one for every sequence |
 | stop at "the nearest sequence differs" | the **residual**: each side's terms the other lacks, kept as a sequence and looked up (`residual`). For `half-turn` against `no-fourth-root` it is one-sided in every base, which is a theorem ([`proof/PROOF.md`](proof/PROOF.md) §4a), and what is left over, the primes where the order is even although a fourth root exists (base 2: 113, 257, 281, 353, 577, …), was looked up for bases 2, 3, 5 and 10 and matches no catalogued sequence of this copy |
-| read all 400,000 rows again for every run it tried, and try only our first four positions | an **index addressed by content** (`where`): each window of terms computes its own address through a fingerprint that composes, `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)`, and the index is laid out in two passes in which counts become offsets, with no stored pointers. Every position of all 133 sequences was looked up in about a minute. Finding: no catalogued sequence begins inside one of ours beyond its first four terms |
+| read all 400,000 rows again for every run it tried, and try only our first four positions | an **index addressed by content** (`index`, `where`): each window of terms computes its own address through a fingerprint that composes, `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)`, and the index is laid out in two passes in which counts become offsets, with no stored pointers. It can be written to disk as one 16-byte-aligned flat binary file (`index --oeis stripped.gz --out FILE`) and read directly in place via `mmap` (`where --index FILE`), verified on open by walking a `[7,4,3]` fold-form junction tape over its 4096-byte pages backward. Every position of all 133 sequences was looked up in about a minute. Finding: no catalogued sequence begins inside one of ours beyond its first four terms |
 | look up a rule whose terms are all one value | nothing: it is reported as constant and not looked up. (In the first fetching run that lookup asked for 432 sequences no verdict used, beside the 66 the verdicts did use; that is fixed) |
 
 The 51 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).

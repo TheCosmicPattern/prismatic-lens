@@ -22,7 +22,8 @@ integer sequences and compares each with a copy of the OEIS that you supply.
     python3 prism.py scan --oeis stripped.gz [--names names.gz] [--fetch CACHE | --entries DIR]
     python3 prism.py diverge RULE_A RULE_B --base B
     python3 prism.py residual RULE_A RULE_B --base B [--oeis stripped.gz]
-    python3 prism.py where --oeis stripped.gz
+    python3 prism.py index --oeis stripped.gz --out INDEX_FILE
+    python3 prism.py where --oeis stripped.gz [--index INDEX_FILE]
     python3 prism.py selftest
 
 Standard library only. No OEIS data is in this repository and none may be
@@ -40,8 +41,11 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import mmap
 import os
+import struct
 import sys
+import zlib
 from math import gcd
 
 # --------------------------------------------------------------------------- #
@@ -741,29 +745,312 @@ def build_index(catalogue: list[tuple[str, str]], probe: int = 10, starts: int =
     for e, k in enumerate(keys):
         entries[place[k]] = e
         place[k] += 1
-    return {"offsets": count, "entries": entries, "probe": probe, "starts": starts, "mask": mask}
+    return {"offsets": count, "entries": entries, "probe": probe, "starts": starts, "mask": mask,
+            "bits": bits, "num_sequences": len(catalogue)}
 
 
-def index_lookup(index: dict, catalogue: list[tuple[str, str]], run: list[int], key: int | None = None):
+# --------------------------------------------------------------------------- #
+# fold-form verification and flat-file in-place index
+# --------------------------------------------------------------------------- #
+
+_SYN7 = tuple(
+    (bin(v & 0x55).count("1") & 1)
+    | ((bin(v & 0x66).count("1") & 1) << 1)
+    | ((bin(v & 0x78).count("1") & 1) << 2)
+    for v in range(128)
+)
+
+
+def fold_form_pass(data: bytes | bytearray | memoryview) -> tuple[list[tuple[int, int]], int]:
+    """One forward fold-form pass over a byte sequence.
+
+    Maintains an 8-bit XOR accumulator `acc` and a segment length `seg_len`.
+    Whenever the low 7 bits of `acc` land in the [7,4,3] Hamming null space
+    (syndrome 0 under parity masks 0x55, 0x66, 0x78), emit `(seg_len, acc)`,
+    re-enter the segment length into the accumulator (`acc ^= seg_len & 0xFF`),
+    and reset `seg_len` to 0. Returns `(junctions, final_acc)`."""
+    syn7 = _SYN7
+    acc = 0
+    seg_len = 0
+    junctions: list[tuple[int, int]] = []
+    for b in data:
+        acc ^= b
+        seg_len += 1
+        if syn7[acc & 0x7F] == 0:
+            junctions.append((seg_len, acc))
+            acc ^= seg_len & 0xFF
+            seg_len = 0
+    return junctions, acc
+
+
+def fold_form_reverse_verify(data: bytes | bytearray | memoryview,
+                             junctions: list[tuple[int, int]],
+                             final_acc: int) -> bool:
+    """Verify a fold-form junction tape by walking `data` backward from its end
+    to byte 0: undoing every tail byte, checking no zero-syndrome junction was
+    missed inside a segment or tail, undoing each length re-entry, and arriving
+    back at accumulator 0 at byte 0."""
+    syn7 = _SYN7
+    n = len(data)
+    total = 0
+    for seg_len, j_acc in junctions:
+        if seg_len <= 0 or j_acc < 0 or j_acc > 0xFF:
+            return False
+        total += seg_len
+    if total > n or final_acc < 0 or final_acc > 0xFF:
+        return False
+
+    rev = final_acc
+    for pos in range(n - 1, total - 1, -1):
+        if syn7[rev & 0x7F] == 0:
+            return False
+        rev ^= data[pos]
+
+    pos = total
+    for seg_len, j_acc in reversed(junctions):
+        rev ^= seg_len & 0xFF
+        if rev != j_acc or syn7[rev & 0x7F] != 0:
+            return False
+        start = pos - seg_len
+        for idx in range(pos - 1, start - 1, -1):
+            rev ^= data[idx]
+            if idx > start and syn7[rev & 0x7F] == 0:
+                return False
+        pos = start
+    return rev == 0
+
+
+def fold_form_run(data: bytes | bytearray | memoryview, max_passes: int = 16) -> dict:
+    """Container-bound recursive fold-form contraction: re-fold each pass's
+    interleaved 2-byte `(seg_len & 0xFF, acc)` junction tape until it shrinks
+    below 2 bytes or stops shrinking (`len(tape) >= len(cur)`)."""
+    cur = bytes(data)
+    passes: list[tuple[int, int, int]] = []
+    root_tape = b""
+    root_acc = 0
+    for _ in range(max_passes):
+        junctions, final_acc = fold_form_pass(cur)
+        tape = bytes(val for seg_len, acc in junctions for val in (seg_len & 0xFF, acc))
+        passes.append((len(cur), len(junctions), final_acc))
+        root_tape, root_acc = tape, final_acc
+        if len(tape) < 2 or len(tape) >= len(cur):
+            break
+        cur = tape
+    return {"passes": passes, "root_tape": root_tape, "root_acc": root_acc, "depth": len(passes)}
+
+
+_INDEX_MAGIC = b"PRISMIDX"
+_INDEX_VERSION = 1
+_INDEX_PAGE = 4096
+_INDEX_HEADER = struct.Struct("<8sHHHHIIIIQQQQ")
+_INDEX_JUNCTION = struct.Struct("<IB3x")
+
+
+def _align16(n: int) -> int:
+    return (n + 15) & ~15
+
+
+def _page_digests(view: memoryview, start: int, end: int) -> bytes:
+    """One 4-byte little-endian GF(2) CRC-32 digest per 4096-byte page of `view[start:end]`."""
+    out = bytearray()
+    for pos in range(start, end, _INDEX_PAGE):
+        out.extend(struct.pack("<I", zlib.crc32(view[pos:min(pos + _INDEX_PAGE, end)]) & 0xFFFFFFFF))
+    return bytes(out)
+
+
+class FlatIndex:
+    """A flat-file content-addressed index read directly in place via `mmap`.
+
+    Nothing in `offsets` or `entries` is copied or deserialized into Python
+    objects on open: every bucket lookup reads its start/end offsets and entry
+    slice straight from the mapped file."""
+
+    def __init__(self, path: str, verify: bool = True) -> None:
+        self.path = path
+        self._fh = open(path, "rb")
+        self._mm: mmap.mmap | None = None
+        try:
+            size = os.fstat(self._fh.fileno()).st_size
+            if size < _INDEX_HEADER.size:
+                raise ValueError(f"flat index too small ({size} bytes): {path}")
+            self._mm = mmap.mmap(self._fh.fileno(), 0, access=mmap.ACCESS_READ)
+            (magic, version, probe, starts, bits, num_sequences, num_entries,
+             fold_junctions, fold_meta, offsets_off, entries_off, fold_off,
+             file_size) = _INDEX_HEADER.unpack_from(self._mm, 0)
+            if magic != _INDEX_MAGIC:
+                raise ValueError(f"bad flat index magic {magic!r} in {path}")
+            if version != _INDEX_VERSION:
+                raise ValueError(f"unsupported flat index version {version} in {path}")
+            if file_size != size:
+                raise ValueError(f"flat index size mismatch: header says {file_size}, file has {size}")
+            if probe < 1 or starts < 1 or bits < 1 or bits > 28:
+                raise ValueError(f"invalid flat index geometry (probe={probe}, starts={starts}, bits={bits})")
+            if num_entries != num_sequences * starts:
+                raise ValueError(f"flat index entry count mismatch: {num_entries} != {num_sequences} * {starts}")
+            offsets_bytes = 4 * ((1 << bits) + 2)
+            entries_bytes = 4 * num_entries
+            fold_bytes = _INDEX_JUNCTION.size * fold_junctions
+            if (offsets_off != _INDEX_HEADER.size
+                    or entries_off < _align16(offsets_off + offsets_bytes)
+                    or fold_off < _align16(entries_off + entries_bytes)
+                    or fold_off + fold_bytes != file_size):
+                raise ValueError(f"corrupt flat index section layout in {path}")
+            sentinel = struct.unpack_from("<I", self._mm, offsets_off + offsets_bytes - 4)[0]
+            if sentinel != num_entries:
+                raise ValueError(f"flat index sentinel {sentinel} != num_entries {num_entries}")
+
+            self.probe = probe
+            self.starts = starts
+            self.bits = bits
+            self.mask = (1 << bits) - 1
+            self.num_sequences = num_sequences
+            self.num_entries = num_entries
+            self.fold_junctions = fold_junctions
+            self.fold_final_acc = fold_meta & 0xFF
+            self.fold_depth = (fold_meta >> 8) & 0xFF
+            self.fold_root_acc = (fold_meta >> 16) & 0xFF
+            self.offsets_off = offsets_off
+            self.entries_off = entries_off
+            self.fold_off = fold_off
+            self.file_size = file_size
+
+            if verify and not self.verify_fold():
+                raise ValueError(f"flat index failed fold-form reverse-walk verification: {path}")
+        except Exception:
+            self.close()
+            raise
+
+    def verify_fold(self) -> bool:
+        """Verify the mapped offsets + entries arena against the stored
+        fold-form junction tape by walking its 4096-byte page digests backward."""
+        if self._mm is None:
+            raise ValueError("flat index is closed")
+        with memoryview(self._mm) as mv:
+            digests = _page_digests(mv, self.offsets_off, self.fold_off)
+        junctions = [
+            _INDEX_JUNCTION.unpack_from(self._mm, self.fold_off + i * _INDEX_JUNCTION.size)
+            for i in range(self.fold_junctions)
+        ]
+        return fold_form_reverse_verify(digests, junctions, self.fold_final_acc)
+
+    def bucket(self, k: int) -> tuple[int, ...]:
+        """Return the entry ids stored in bucket `k`, read directly in place."""
+        if self._mm is None:
+            raise ValueError("flat index is closed")
+        lo, hi = struct.unpack_from("<II", self._mm, self.offsets_off + 4 * k)
+        if hi <= lo:
+            return ()
+        return struct.unpack_from(f"<{hi - lo}I", self._mm, self.entries_off + 4 * lo)
+
+    def close(self) -> None:
+        if self._mm is not None:
+            self._mm.close()
+            self._mm = None
+        if self._fh is not None:
+            self._fh.close()
+            self._fh = None
+
+    def __enter__(self) -> FlatIndex:
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+
+def _le_u32_bytes(arr) -> bytes:
+    if sys.byteorder == "little":
+        return arr.tobytes()
+    from array import array
+    copy = array("I", arr)
+    copy.byteswap()
+    return copy.tobytes()
+
+
+def write_index(index: dict, path: str) -> dict:
+    """Write an in-memory index to disk as one 16-byte-aligned flat binary file
+    with a fold-form junction tape over its 4096-byte pages."""
+    offsets = index["offsets"]
+    entries = index["entries"]
+    probe = index["probe"]
+    starts = index["starts"]
+    bits = index.get("bits") or ((index["mask"] + 1).bit_length() - 1)
+    num_entries = len(entries)
+    num_sequences = index.get("num_sequences", num_entries // starts)
+
+    off_raw = _le_u32_bytes(offsets)
+    ent_raw = _le_u32_bytes(entries)
+    off_pad = bytes(_align16(len(off_raw)) - len(off_raw))
+    ent_pad = bytes(_align16(len(ent_raw)) - len(ent_raw))
+
+    offsets_off = _INDEX_HEADER.size
+    entries_off = offsets_off + len(off_raw) + len(off_pad)
+    fold_off = entries_off + len(ent_raw) + len(ent_pad)
+
+    body = off_raw + off_pad + ent_raw + ent_pad
+    with memoryview(body) as mv:
+        digests = _page_digests(mv, 0, len(body))
+    junctions, final_acc = fold_form_pass(digests)
+    run = fold_form_run(digests)
+    fold_raw = b"".join(_INDEX_JUNCTION.pack(seg_len, acc) for seg_len, acc in junctions)
+    file_size = fold_off + len(fold_raw)
+    fold_meta = (final_acc & 0xFF) | ((run["depth"] & 0xFF) << 8) | ((run["root_acc"] & 0xFF) << 16)
+
+    header = _INDEX_HEADER.pack(
+        _INDEX_MAGIC, _INDEX_VERSION, probe, starts, bits,
+        num_sequences, num_entries, len(junctions), fold_meta,
+        offsets_off, entries_off, fold_off, file_size,
+    )
+    tmp_path = f"{path}.tmp.{os.getpid()}"
+    with open(tmp_path, "wb") as fh:
+        fh.write(header)
+        fh.write(body)
+        fh.write(fold_raw)
+    os.replace(tmp_path, path)
+    return {
+        "path": path,
+        "file_size": file_size,
+        "num_sequences": num_sequences,
+        "num_entries": num_entries,
+        "pages": (len(body) + _INDEX_PAGE - 1) // _INDEX_PAGE,
+        "fold_junctions": len(junctions),
+        "fold_depth": run["depth"],
+        "fold_final_acc": final_acc,
+    }
+
+
+def open_index(path: str, verify: bool = True) -> FlatIndex:
+    """Open a flat-file index on disk directly in place via `mmap`."""
+    return FlatIndex(path, verify=verify)
+
+
+def index_lookup(index: dict | FlatIndex, catalogue: list[tuple[str, str]], run: list[int], key: int | None = None):
     """(row number, start) of every indexed window equal to `run`, verified term by term."""
-    k = (fingerprint(run) if key is None else key) & index["mask"]
+    if isinstance(index, FlatIndex):
+        k = (fingerprint(run) if key is None else key) & index.mask
+        bucket = index.bucket(k)
+        starts = index.starts
+    else:
+        k = (fingerprint(run) if key is None else key) & index["mask"]
+        bucket = index["entries"][index["offsets"][k]:index["offsets"][k + 1]]
+        starts = index["starts"]
     out = []
-    for e in index["entries"][index["offsets"][k]:index["offsets"][k + 1]]:
-        r, s = divmod(e, index["starts"])
+    for e in bucket:
+        r, s = divmod(e, starts)
         head = catalogue[r][1].strip(",").split(",", s + len(run) + 1)[s:s + len(run)]
         if [int(x) for x in head if x.lstrip("-").isdigit()] == run:
             out.append((r, s))
     return out
 
 
-def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict, enough: int = 20) -> list[dict]:
+def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict | FlatIndex, enough: int = 20) -> list[dict]:
     """Every position of OUR sequence at which some catalogued sequence
     begins, and then matches ours to the end of its listed terms, `enough`
     terms or more that say something. The plain search tries our first four
     positions only; this tries them all, the window's fingerprint rolling
     forward one term at a time. A hit at position j > 4 is a catalogued
     sequence that is ours with its first j - 1 terms left off."""
-    probe, out = index["probe"], []
+    probe = index.probe if isinstance(index, FlatIndex) else index["probe"]
+    out = []
     if len(terms) < probe:
         return out
     f = fingerprint(terms[:probe])
@@ -1721,6 +2008,80 @@ def selftest() -> int:
            {"a": "A900043", "ours_from": 31, "theirs_from": 1, "agree": 40} in seen
            and any(h["a"] == "A900040" and h["ours_from"] == 1 for h in seen)
            and all(h["a"] != "A900044" for h in seen))
+
+    # fold-form pass, container-bound run, reverse-walk verification, and flat-file mmap index
+    sample_bytes = bytes((i * 73 + 19) & 0xFF for i in range(512))
+    juncs, facc = fold_form_pass(sample_bytes)
+    run_ff = fold_form_run(sample_bytes)
+    expect("fold-form pass lands every junction in the [7,4,3] null space, verifies by reverse walk, "
+           "and shrinks recursively until container-bound termination",
+           len(juncs) > 0
+           and all(_SYN7[acc & 0x7F] == 0 for _, acc in juncs)
+           and fold_form_reverse_verify(sample_bytes, juncs, facc)
+           and run_ff["depth"] >= 2
+           and run_ff["passes"][-1][1] * 2 < len(sample_bytes))
+    flipped = bytearray(sample_bytes)
+    flipped[100] ^= 0x01
+    skipped = (
+        [(juncs[0][0] + juncs[1][0], juncs[1][1])] + juncs[2:]
+        if len(juncs) >= 2 else []
+    )
+    expect("twin: flipping one byte, altering the final state, or skipping a junction breaks reverse-walk verification",
+           not fold_form_reverse_verify(flipped, juncs, facc)
+           and not fold_form_reverse_verify(sample_bytes, juncs, facc ^ 1)
+           and (len(juncs) < 2 or not fold_form_reverse_verify(sample_bytes, skipped, facc)))
+
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmpdir:
+        idx_big = build_index(cat3, bits=12)
+        idx_path = os.path.join(tmpdir, "test.pidx")
+        meta = write_index(idx_big, idx_path)
+        with open_index(idx_path, verify=True) as flat:
+            flat_hits = sorted(index_lookup(flat, cat3, rule_x[:10]))
+            flat_deep = index_lookup(flat, cat3, primes_150[8:18])
+            flat_seen = where(rule_x, cat3, flat)
+            flat_entries_off = flat.entries_off
+            flat_ok = (
+                meta["file_size"] == os.path.getsize(idx_path) == flat.file_size
+                and meta["pages"] >= 4
+                and flat.fold_junctions >= 1
+                and flat.num_sequences == len(cat3)
+                and flat.num_entries == len(idx_big["entries"])
+                and flat_hits == by_scan
+                and flat_deep == []
+                and flat_seen == seen
+            )
+        expect("the flat-file mmap index read in place matches the in-memory index on every lookup and where-scan, "
+               "and passes fold-form reverse-walk verification across multiple pages", flat_ok)
+
+        def _open_fails(p: str) -> bool:
+            try:
+                with open_index(p, verify=True):
+                    return False
+            except ValueError:
+                return True
+
+        raw_idx = bytearray(open(idx_path, "rb").read())
+        bad_offset = os.path.join(tmpdir, "bad_offset.pidx")
+        tampered_off = bytearray(raw_idx)
+        tampered_off[64 + 4] ^= 0x01
+        with open(bad_offset, "wb") as fh:
+            fh.write(tampered_off)
+        bad_entry = os.path.join(tmpdir, "bad_entry.pidx")
+        tampered_ent = bytearray(raw_idx)
+        tampered_ent[flat_entries_off] ^= 0x01
+        with open(bad_entry, "wb") as fh:
+            fh.write(tampered_ent)
+        bad_magic = os.path.join(tmpdir, "bad_magic.pidx")
+        tampered_magic = bytearray(raw_idx)
+        tampered_magic[0:8] = b"PRISMBAD"
+        with open(bad_magic, "wb") as fh:
+            fh.write(tampered_magic)
+        bad_trunc = os.path.join(tmpdir, "bad_trunc.pidx")
+        with open(bad_trunc, "wb") as fh:
+            fh.write(raw_idx[:-1])
+        expect("twin: flipping one bit in offsets or entries, corrupting the magic, or truncating the file is refused on open",
+               _open_fails(bad_offset) and _open_fails(bad_entry) and _open_fails(bad_magic) and _open_fails(bad_trunc))
     only_x, only_y = residual([3, 5, 11, 13, 17, 19, 29], [3, 5, 7, 11, 13, 19, 23, 31])
     expect("the residual of two lists is each side's terms the other lacks, up to where both reach: "
            "17 and 29 on one side, 7 and 23 on the other (31 lies beyond the first list)",
@@ -1836,8 +2197,15 @@ def main(argv=None) -> int:
     rs.add_argument("--base", type=int, default=10)
     rs.add_argument("--terms", type=int, default=400)
     rs.add_argument("--oeis", help="path to your copy of stripped.gz: each residual is then looked up")
+    ix = sub.add_parser("index", help="build the content-addressed index and write it as one flat file read in place")
+    ix.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
+    ix.add_argument("--out", required=True, help="output path for the flat index file (outside this repository)")
+    ix.add_argument("--probe", type=int, default=10, help="length of indexed windows")
+    ix.add_argument("--starts", type=int, default=4, help="starting positions indexed per sequence")
+    ix.add_argument("--bits", type=int, default=20, help="address width in bits (2^bits buckets)")
     wh = sub.add_parser("where", help="every position of each rule's sequence at which a catalogued sequence begins")
     wh.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
+    wh.add_argument("--index", help="optional flat index file: read in place via mmap if it exists, or written there if not")
     wh.add_argument("--bases", default="2,3,5,6,7,10,12")
     wh.add_argument("--terms", type=int, default=150)
     dv = sub.add_parser("diverge", help="where two rules first disagree, in one base")
@@ -1871,20 +2239,51 @@ def main(argv=None) -> int:
             print(f"base {a.base}: '{a.rule_a}' and '{a.rule_b}' agree for {d['first_difference'] - 1} terms "
                   f"and first differ at term {d['first_difference']}: {d['a']} against {d['b']}.")
         return 0
+    if a.cmd == "index":
+        catalogue = load_terms(a.oeis)
+        idx = build_index(catalogue, probe=a.probe, starts=a.starts, bits=a.bits)
+        meta = write_index(idx, a.out)
+        print(f"wrote {meta['path']}: {meta['file_size']} bytes, {meta['num_entries']} windows of "
+              f"{meta['num_sequences']} sequences ({meta['pages']} pages, {meta['fold_junctions']} fold junctions, "
+              f"depth {meta['fold_depth']})")
+        return 0
     if a.cmd == "where":
         catalogue = load_terms(a.oeis)
-        index = build_index(catalogue)
-        print(f"index: {len(index['entries'])} windows of {len(catalogue)} sequences, addressed by content")
-        found = 0
-        for rule in RULES:
-            for b in [int(x) for x in a.bases.split(",")]:
-                terms = generate(rule, b, a.terms)
-                for h in where(terms, catalogue, index):
-                    if h["ours_from"] > 4:              # the first four positions are the scan's own
-                        found += 1
-                        print(f"  {rule}, base {b}: from our term {h['ours_from']} on, it is {h['a']} "
-                              f"(from its term {h['theirs_from']}), on all {h['agree']} terms compared")
-        print(f"{found} catalogued sequence(s) begin inside one of ours, beyond its first four terms")
+        flat: FlatIndex | None = None
+        if a.index:
+            if not os.path.isfile(a.index):
+                built = build_index(catalogue)
+                write_index(built, a.index)
+            try:
+                flat = open_index(a.index, verify=True)
+            except ValueError as exc:
+                print(exc)
+                return 2
+            if flat.num_sequences != len(catalogue):
+                print(f"flat index {a.index} holds {flat.num_sequences} sequences, "
+                      f"but {a.oeis} holds {len(catalogue)}")
+                flat.close()
+                return 2
+            index: dict | FlatIndex = flat
+            print(f"index (mmap in place): {flat.num_entries} windows of {flat.num_sequences} sequences "
+                  f"from {a.index} ({flat.file_size} bytes, fold-form verified)")
+        else:
+            index = build_index(catalogue)
+            print(f"index: {len(index['entries'])} windows of {len(catalogue)} sequences, addressed by content")
+        try:
+            found = 0
+            for rule in RULES:
+                for b in [int(x) for x in a.bases.split(",")]:
+                    terms = generate(rule, b, a.terms)
+                    for h in where(terms, catalogue, index):
+                        if h["ours_from"] > 4:              # the first four positions are the scan's own
+                            found += 1
+                            print(f"  {rule}, base {b}: from our term {h['ours_from']} on, it is {h['a']} "
+                                  f"(from its term {h['theirs_from']}), on all {h['agree']} terms compared")
+            print(f"{found} catalogued sequence(s) begin inside one of ours, beyond its first four terms")
+        finally:
+            if flat is not None:
+                flat.close()
         return 0
     if a.cmd == "residual":
         xs, ys = generate(a.rule_a, a.base, a.terms), generate(a.rule_b, a.base, a.terms)
