@@ -215,3 +215,7 @@ This repository contains none of it, and must not: it is governed by the [OEIS E
 [Apache-2.0](LICENSE). See [`NOTICE`](NOTICE).
 
 The observation about 142857 and the prismatic normalization (the four integer channels for a six-step return, and the action-side table) are the author's. The code, proofs and pages here were written with an AI coding assistant under the author's direction, and checked by running and by hand as recorded in `CHECKED.md`; the author is solely responsible for the content.
+
+## Living Open-Source Engineering
+
+*"The universe is open source now."* This is an iterative software and analytical-engineering project, not a frozen academic paper — continuously refined following the minimal packing relations until no findings remain. Anyone is welcome to use, fork, or adapt this work; please **reference back** and **feed findings, counterexamples, or improvements back in**.
