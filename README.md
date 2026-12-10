@@ -2,7 +2,7 @@
 
 Point it at a repeating expansion such as 1/7 = 0.142857142857… and it splits the repeating block two ways at once: the **number** into the factors that build it, and the **digits** into one integer channel per factor. Laid side by side, the two splits show which factors of the number are written in its digits and which are only carried. From the channels it then generates integer sequences, and checks each against the OEIS.
 
-Three Python files, standard library only, exact integers throughout. Nothing to install.
+Three Python files, standard library only (Python 3.9 or later), exact integers throughout. Nothing to install.
 
 ```bash
 python3 prism.py scene 10 7

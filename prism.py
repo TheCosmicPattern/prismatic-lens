@@ -143,8 +143,10 @@ def cyclotomic(d: int, b: int) -> int:
             num *= b ** e - 1
         elif mu == -1:
             den *= b ** e - 1
-    assert num % den == 0
-    return num // den
+    q, r = divmod(num, den)
+    if r:
+        raise ArithmeticError(f"Phi_{d}({b}): the product leaves remainder {r} on division by {den}")
+    return q
 
 
 def digits(value: int, base: int, width: int) -> list[int]:
@@ -240,7 +242,8 @@ def cyclotomic_polynomial(d: int) -> list[int]:
     num = [1] + [0] * (d - 1) + [-1]                       # x^d - 1
     for e in divisors(d)[:-1]:
         num, rem = poly_divmod(num, cyclotomic_polynomial(e))
-        assert not any(rem)
+        if any(rem):
+            raise ArithmeticError(f"Phi_{e}(x) leaves remainder {rem} in x^{d} - 1")
     return num
 
 

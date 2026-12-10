@@ -32,6 +32,11 @@ jobs:
         run: |
           python3 -I action_side.py selftest
           python3 -I action_side.py
+      - name: No check is a bare assertion, so the same three hold under -O
+        run: |
+          python3 -O prism.py selftest
+          python3 -O verification/verify_lens.py
+          python3 -O action_side.py selftest
       - name: The front page's first example
         run: python3 -I prism.py scene 10 7
       - name: The front page's comparisons
@@ -50,3 +55,16 @@ jobs:
           bad=$(git ls-files | grep -E '((stripped|names)(\.gz)?|b[0-9]{6}\.txt)$' || true)
           if [ -n "$bad" ]; then echo "OEIS data must not be tracked: $bad"; exit 1; fi
           echo "clean"
+
+  oldest:
+    # Python 3.9, the oldest version the sibling repositories test, in a container
+    # because the hosted runners no longer carry it.
+    runs-on: ubuntu-latest
+    container: python:3.9
+    steps:
+      - uses: actions/checkout@v4
+      - name: The three self-checks on Python 3.9
+        run: |
+          python3 -I prism.py selftest
+          python3 -I verification/verify_lens.py
+          python3 -I action_side.py selftest

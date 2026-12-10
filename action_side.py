@@ -141,8 +141,10 @@ def rotate_complement_cycles(width: int) -> int:
         raise ValueError("width must be at least 1")
     total = sum(totient(width // d) * (1 << d) for d in divisors(width))
     denom = width if width % 2 == 0 else 2 * width
-    assert total % denom == 0
-    return total // denom
+    cycles, r = divmod(total, denom)
+    if r:
+        raise ArithmeticError(f"Burnside count {total} leaves remainder {r} on division by {denom}")
+    return cycles
 
 
 def s8_realization() -> dict:
@@ -313,7 +315,8 @@ def s8_realization() -> dict:
         p = list(range(8))
         p[i], p[j] = p[j], p[i]
         odd, cols = perm_to_mat[tuple(p)]
-        assert odd
+        if not odd:
+            raise ArithmeticError(f"transposition {(i, j)} recorded as an even permutation")
         transp_mats.add(cols)
 
     involutory_lenses = sum(1 for cols in alt_set if mat_mul(cols, cols) == (1, 2, 4, 8))
