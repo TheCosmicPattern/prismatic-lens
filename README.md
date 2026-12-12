@@ -215,7 +215,3 @@ This repository contains none of it, and must not: it is governed by the [OEIS E
 [Apache-2.0](LICENSE). See [`NOTICE`](NOTICE).
 
 The observation about 142857 and the prismatic normalization (the four integer channels for a six-step return, and the action-side table) are the author's. The code, proofs and pages here were written with an AI coding assistant under the author's direction, and checked by running and by hand as recorded in `CHECKED.md`; the author is solely responsible for the content.
-
-## Ongoing & Open
-
-*"The universe is open source now."* These cyclotomic channels, LODA interpreters, and `[8,4,4]` remainder actions are developed like exploratory engineering tools: follow the minimal packing relations, keep every exact check runnable, and update the code whenever a sharper pattern emerges. If you extend a sequence, find a faster reduction, or hit a discrepancy, link back and send it upstream.
