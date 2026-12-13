@@ -57,11 +57,11 @@ Checked on `2026-12-01`, Python 3.9.6. The first pass of the scan ran against th
 | A long period does not hang | `python3 prism.py scene 10 97` | Returns at once; a 32-digit cyclotomic value is reported with an unfactored composite part, which is what the program can honestly say. |
 | Primality is proved below 3.3 × 10^24 | `python3 prism.py selftest` | The bound is the published one for the first thirteen primes as Miller–Rabin witnesses. The self-test includes 561, 3215031751, `2^61 − 1` and `2^67 − 1`. |
 | Separation profile (`separation-profile` rule, `U_w + E_w = m(m - 1)`) | `python3 prism.py selftest` | Checked across all bases `2..12` and coprime moduli up to `150`, plus `1/7` (`[0]`, sum `0`), `1/101` (`[4, 0]`, sum `4`), `1/999` (`[2, 0]`, sum `2`, twin sharing separation width `2` with `1/101`), and `1/1001` (`[12, 4, 0]`, sum `16`). |
+| LODA assembly interpreter (`run_loda`, CLI subcommand `loda`) | `python3 prism.py selftest` | Bounded pure-Python arbitrary-precision interpreter for standard LODA assembly programs under strict step/memory caps (`dif` exact divide-if, `lpe` speculative rollback, multi-cell `lpb`, `seq` lookup via dict or callable/`--oeis`), verified with factorial, Fibonacci, truncation/division, syntax, rollback, step-budget, and missing/`out-of-bounds` `seq` twins. |
 
 ## Not checked
 
 - **The term file is the June copy.** The drive holding the 17 October export was not attached, so the catalogue searched is four months older than the first pass's. The long lists are current (fetched 1 December 2026). A rerun on the October term file is owed when the drive is back.
-- **LODA interpreter added.** A bounded pure-Python arbitrary-precision interpreter for standard LODA assembly programs (`run_loda`, CLI subcommand `loda`) now evaluates program terms directly under strict step/memory caps (`dif` exact divide-if, `lpe` speculative rollback, multi-cell `lpb`, `seq` lookup via dict or callable/`--oeis`), verified with factorial, Fibonacci, truncation/division, syntax, rollback, step-budget, and missing/`out-of-bounds` `seq` twins in `python3 prism.py selftest`.
 - The names of catalogued sequences in the second pass: the June copy has no names file. Names quoted on the front page are from the October names file, read during the first pass.
 - Whether the absent sequences other than the four named are in the OEIS today. The export is dated; the live catalogue was consulted only for those four.
 - Whether any of the absent sequences is of interest to the OEIS. That is its editors' judgement.
