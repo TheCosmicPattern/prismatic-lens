@@ -1,14 +1,8 @@
 # Prismatic Lens
 
-**Why this exists:** Treating repeating expansions and integer sequences as flat strings of digits hides which structure belongs to the number and which enters only through radix carrying — and makes look-alike sequence rules appear identical for dozens of terms before quietly diverging (`half-turn` and `no-fourth-root` in base `5` agree for `53` terms before parting at term `54`: `449` vs. `457`). Exact conservation lives in separating the channels that bridge digits, remainders, and carries, then keeping the rule-difference residual as a sequence in its own right.
+Split a repeating expansion like `1/7 = 0.(142857)` two ways at once — the number `999999` into its cyclotomic factors (`9 × 11 × 111 × 91`) and the digits into one exact integer channel per divisor — and you immediately see which structure lives in the remainder walk (`111` divides `142857` with zero carry) and which enters only through radix carrying (`11 ×` class number by Girstmair's theorem). The same prism catches look-alike sequence rules that agree for dozens of terms before parting (`half-turn` vs. `no-fourth-root` in base `5` agree for `53` terms before parting at term `54`: `449` vs. `457`), keeps their difference as a first-class residual sequence, maps `S₈` onto `[8,4,4]` and the `30` Fano planes, and indexes ~400,000 OEIS rows via a content-addressed `mmap` index.
 
-**Checkable with zero dependencies (Python 3.9+, exact integers throughout):**
-
-- **Simultaneous factor vs. digit-channel lens (`prism.py scene 10 7`):** splits a repeating block by its cyclotomic factors and integer digit channels at once, proving that silent channels (`111` dividing `142857` with zero carry) belong to the remainder orbit rather than the numeral base, while sounding channels expose carry-borne structure (such as `11 ×` class number by Girstmair's theorem).
-- **Rule-difference residuals & `mmap` content-addressed search (`diverge`, `residual`, `index`, `where`):** catches look-alike rules that part late, keeps their difference as a first-class sequence, and indexes ~400,000 OEIS rows via a composable fingerprint (`F(a+b) = turn(F(a), 7·len(b)) XOR F(b)`) verified backward on open by a `[7,4,3]` fold-form tape.
-- **Action-side realization & explicit limits (`action_side.py selftest`):** maps the same prism onto `S_8` (`40,320` permutations $\to$ `GL(4,2)`) and the `30` Fano planes (`B B^T = 4I + 11J`), while proving where the `142857` analogy stops (every 6-cycle produces `1:4:2:8`, `14` numbers in `[100000, 200000]` fit the scaffold, and `ABSENT` never claims OEIS novelty).
-
-Three Python files, standard library only. Nothing to install.
+Three Python `3.9+` files, exact integers throughout, standard library only. Nothing to install. *(Proofs & verification hubs: [`proof/PROOF.md`](proof/PROOF.md) · [`NOTE_reduction_tracks.md`](NOTE_reduction_tracks.md) · [`CHECKED.md`](CHECKED.md) · [`CHANGES.md`](CHANGES.md).)*
 
 ```bash
 python3 prism.py scene 10 7
