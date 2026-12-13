@@ -1,8 +1,12 @@
 # Prismatic Lens
 
-Point it at a repeating expansion such as 1/7 = 0.142857142857… and it splits the repeating block two ways at once: the **number** into the factors that build it, and the **digits** into one integer channel per factor. Laid side by side, the two splits show which factors of the number are written in its digits and which are only carried. From the channels it then generates integer sequences, and checks each against the OEIS.
+**What this repository brings, checkable with zero dependencies (Python 3.9+, exact integers throughout):** point it at any repeating expansion (`1/7 = 0.142857…`) or finite permutation and it separates what is written directly in the digits from what enters indirectly by carrying — then turns rule-difference residuals into first-class sequences indexed across ~400,000 OEIS rows by content fingerprint.
 
-Three Python files, standard library only (Python 3.9 or later), exact integers throughout. Nothing to install.
+- **Simultaneous factor vs. digit-channel lens (`prism.py scene 10 7`):** splits a repeating block by its cyclotomic factors and integer digit channels at once, proving that silent channels (`111` dividing `142857` with zero carry) belong to the remainder orbit rather than the numeral base, while sounding channels expose carry-borne structure (such as `11 ×` class number by Girstmair's theorem).
+- **Rule-difference residuals & `mmap` content-addressed search (`diverge`, `residual`, `index`, `where`):** catches look-alike rules that agree for `53` terms before parting (`half-turn` vs. `no-fourth-root` in base `5` split at term `54`: `449` vs. `457`), keeps their difference as a sequence of its own, and indexes OEIS rows via a composable fingerprint (`F(a+b) = turn(F(a), 7·len(b)) XOR F(b)`) verified backward on open by a `[7,4,3]` fold-form tape.
+- **Action-side realization & explicit limits (`action_side.py selftest`):** maps the same prism onto `S_8` (`40,320` permutations $\to$ `GL(4,2)`) and the `30` Fano planes (`B B^T = 4I + 11J`), while proving where the `142857` analogy stops (every 6-cycle produces `1:4:2:8`, `14` numbers in `[100000, 200000]` fit the scaffold, and `ABSENT` never claims OEIS novelty).
+
+Three Python files, standard library only. Nothing to install.
 
 ```bash
 python3 prism.py scene 10 7
