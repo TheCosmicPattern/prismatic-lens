@@ -29,6 +29,31 @@ Two inequalities are used several times.
 **(B)** `k >= 2r + 2` for `r >= 4`. At 4, `k = 11 >= 10`. Passing from `r` to
 `r + 1` raises `k` by `2^r - 1 >= 15` and `2r + 2` by 2.
 
+### A remainder walk through changing bases
+
+The same native relation permits a different integer base $b_j\ge2$ at **every** step. For a denominator $q\ge2$ and starting $0\le r_0<q$, define $b_jr_j=qd_j+r_{j+1}$ with $0\le r_{j+1}<q$. Each digit satisfies $0\le d_j<b_j$. For any finite word of bases, put $P=\prod_{j=0}^{n-1}b_j$ and $D=\sum_{j=0}^{n-1} d_j\prod_{i=j+1}^{n-1}b_i$ (empty products are one). Repeated substitution gives the exact return
+
+$$P r_0=qD+r_n,\qquad r_n\equiv P r_0\pmod q.$$
+
+Induction proves it: append a base $b$, replacing $(P,D,r)$ by $(bP,bD+d,r')$ with $br=qd+r'$. It follows that $D=\lfloor Pr_0/q\rfloor$ and that every two base words with the same product have the same mixed-radix integer and final remainder, not necessarily the same digits or intermediate orbit. Example for $q=7,r_0=1$: bases $(2,5)$ give digits $(0,1)$ and remainders $1,2,3$; bases $(5,2)$ give digits $(0,1)$ and remainders $1,5,3$. To see different digits as well, take $q=7,r_0=3$: $(2,5)$ gives $(0,4)$, $(5,2)$ gives $(2,0)$, both with $D=4$ and $r_n=2$. The endpoint is a coarser reading than the evolving scene.
+
+This elementary mixed-radix consequence preserves the actual remainder and admits arbitrary finite variability without selecting a privileged base. It is not a new priority claim about mixed radix. Exact replay of all 23,625 combinations of $2\le q<20$, admissible $r_0$ and three bases from 2–6 passed:
+
+```python
+from itertools import product
+from math import prod
+for q in range(2,20):
+    for r0 in range(q):
+        for bases in product(range(2,7),repeat=3):
+            r,D = r0,0
+            for b in bases:
+                d,r = divmod(b*r,q); D = b*D+d
+            if (D,r) != divmod(prod(bases)*r0,q):
+                raise RuntimeError((q,r0,bases))
+```
+ Compare [the changing-carrier return](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#source-arity-and-retained-return): preserving an endpoint or a norm need not preserve intermediate dynamics.
+
+
 ## 1. The five identities, and where each holds
 
 At `r = 3` the number `10^6 - 1 = 999999` splits as `9 x 11 x 111 x 91`, and
