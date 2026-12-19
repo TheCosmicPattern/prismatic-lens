@@ -52,11 +52,11 @@ The block has six digits, and 6 has four divisors: 1, 2, 3, 6.
 | divisor | factor of 999999 | what its channel does | meaning |
 | ---: | ---: | :--- | :--- |
 | 1 | 9 | sounds 27 | the digit sum |
-| 2 | 11 | sounds ±11 | the factor 11 is in 142857 but not in its digits; it arrives by carrying. The 11 here is 11 × 1, where 1 is a class number (below) |
+| 2 | 11 | sounds ±11 | 11 divides the evaluated integer, but x+1 does not divide its digit polynomial. The 11 here is 11 × 1, where 1 is a class number (below) |
 | 3 | 111 | **silent** | the factor 111 is written in the digits: `x⁵+4x⁴+2x³+8x²+5x+7 = (x²+x+1)(x³+3x²−2x+7)`, and at `x = 10` that is `142857 = 111 × 1287` with no carrying. This is also why `142 + 857 = 999` |
 | 6 | 91 | sounds | the factor that holds the 7; the block has only part of it |
 
-A silent channel is a factor you can see in the digits. A sounding one is a factor you cannot. That is the lens. And the silence is not a feature of the numerals: the remainders `1 3 2 6 4 5` have exactly the same silent channels as the digits (proved), so it belongs to the order in which the division walks. That order depends only on the base modulo 7, so bases 3, 10, 17 and 24 all show 1/7 the same silences, with different numerals: in base 17 the digits are `2 7 4 14 9 12`, the old digits plus the remainders. It works for any base and any modulus with no common factor: try `scene 10 13`, `scene 10 23`, `scene 10 39`, `scene 2 73`.
+Silence guarantees a factor in the digit polynomial; sounding does not decide whether its evaluated factor divides the integer. Even each channel separately admitting an integral carry does not guarantee [one integer carry across all channels](proof/PROOF.md#33a-separate-integral-carry-solutions-need-not-assemble-into-an-integral-cyclic-carry). For six decimal places the separate tests miss two seam classes (333333 and 666666 modulo 999999). And the silence is not a feature of the numerals: the remainders `1 3 2 6 4 5` have exactly the same silent channels as the digits (proved), so it belongs to the order in which the division walks. That order depends only on the base modulo 7, so bases 3, 10, 17 and 24 all show 1/7 the same silences, with different numerals: in base 17 the digits are `2 7 4 14 9 12`, the old digits plus the remainders. It works for any base and any modulus with no common factor: try `scene 10 13`, `scene 10 23`, `scene 10 39`, `scene 2 73`.
 
 ## The finding it grew from
 
