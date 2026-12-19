@@ -156,7 +156,9 @@ The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a 
 
 ## The other side: the same prism on a move
 
-The remainders met while dividing 1 by 7 are 1, 3, 2, 6, 4, 5. Read as a move of six things, that is a six-step cycle, and the prism measures a move as readily as a block of digits.
+The remainders met while dividing 1 by 7 are 1, 3, 2, 6, 4, 5. After three digits each remainder has changed to its complement. The changes are **5, 1, 3, −5, −1, −3**. Modulo seven these are the preceding remainders. In base five the same rule points forward.
+
+**Can you recover a step without the labels?** Keep at least two copies of every proper seventh. Record which selections of two or three occurrences sum to a whole number, then erase the fractions. The [proof for every denominator](proof/PROOF.md#can-the-direction-be-recovered-after-erasing-the-numbers) explains why even a missing completion can fix a sum. In `action_side.recover_steps(count, selections, bases)` a selection lists distinct occurrence indices starting at zero. The returned maps keep every copy with its type, and the empty set represents the zero residue. The steps also work when distinct starts merge.
 
 ```bash
 python3 action_side.py

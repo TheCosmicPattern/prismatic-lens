@@ -13,6 +13,7 @@ in which it is false. The program exits non-zero at the first failure.
 """
 import sys
 from fractions import Fraction
+from itertools import combinations, permutations
 from math import gcd
 from pathlib import Path
 
@@ -209,6 +210,110 @@ ok("7d", all((pow(bb, m // 2, nn) != nn - 1)
 ok("7-twin", 143 + 857 != 999 and (10 ** 3 + 1) % 13 == 0 and (1001 // 13 - 1) + (1000 - 1001 // 13) == 999,
    "move one unit between the halves and the sum breaks; and 1/13 = 0.(076923) has complementary halves too: 076 + 923 = 999")
 
+def whole_rows(values, modulus):
+    return [s for size in (2,3) for s in combinations(range(len(values)),size)
+            if sum(values[i] for i in s) % modulus == 0]
+
+
+def anonymous_steps():
+    # All copies scramble together. Only the unlabelled incidence reaches the decoder.
+    for m in range(2,21):
+        for copies in (lambda x: 2, lambda x: 2+x%3):
+            values = [x for j in range(4) for x in range(m-1,0,-1) if j < copies(x)]
+            rows = whole_rows(values,m)
+            types = [frozenset(i for i,v in enumerate(values) if v == x) for x in range(m)]
+            bases = range(2,2*m+2)
+            moves = action_side.recover_steps(len(values),reversed(rows),bases)
+            if len(moves) != len(bases):
+                return False
+            for b,step in zip(bases,moves):
+                if step != {g:types[b*x % m] for x,g in enumerate(types)}:
+                    return False
+                for x in range(1,m):
+                    q = m // gcd(m,x)
+                    for k in range(1,q):
+                        y = (-k*x) % m
+                        if (step[types[y]] == types[x]) != ((b*k+1)%q == 0):
+                            return False
+                        if (step[types[x]] == types[y]) != ((b+k)%q == 0):
+                            return False
+    return True
+
+
+ok("7-incidence", anonymous_steps(),
+   "recover every residue step from whole sums on anonymous copies, including self-complements and order three")
+
+
+def refused(count, rows):
+    try:
+        action_side.recover_steps(count,rows,[10])
+    except ValueError:
+        return True
+    return False
+
+
+sample = [1,2,3,4,5,6]*2
+complete = whole_rows(sample,7)
+ok("7-loss", all(refused(len(sample),complete[:i]+complete[i+1:]) for i in range(len(complete)))
+   and refused(12,complete[:-1]+[(0,1,2)]) and refused(12,complete+[(0,0,4)])
+   and refused(12,complete+[(False,5)]),
+   "reject each missing selection, a substitution at unchanged count, reused index and Boolean alias")
+
+
+def allowed_orders(values):
+    rows = whole_rows(values,7)
+    return {word for word in permutations(values) if whole_rows(word,7) == rows}
+
+
+ok("7-direction", len(allowed_orders(tuple(range(1,7)))) == 12
+   and allowed_orders((1,1,2,3,4,5,6)) == {(1,1,2,3,4,5,6)}
+   and len(allowed_orders((1,2,3,4))) == 2
+   and all(action_side.rotate_complement_step(x,3) == (1000*x%7-x)%7
+           == action_side.remainder_move(5,7)[x] for x in range(1,7)),
+   "a repeated seventh distinguishes a direction, removing both 5 and 6 permits an exchange")
+
+
+def block_check():
+    for m in range(2,33):
+        for x in range(1,m):
+            for b in range(2,17):
+                for h in range(1,5):
+                    H = b**h
+                    A,y = divmod(H*x,m)
+                    C,z = divmod(H*y,m)
+                    delta = y-x
+                    if (m*(C-A) != (H+1)*delta+x-z or
+                            m*(H-1)*(Fraction(x,m)-Fraction(A,H-1)) != delta or
+                            (y==m-x) != ((H+1)%(m//gcd(x,m))==0)):
+                        return False
+                    if y==m-x and (z!=x or C+A!=H-1 or delta!=m-2*x):
+                        return False
+    return True
+
+
+A,y = divmod(2,7)
+C,z = divmod(2*y,7)
+ok("7-cuts", block_check() and (3**2%8,3%8)==(1,3)
+   and (A,C,y,z)==(0,0,2,4) and 7*(C-A) != 3*(y-1),
+   "every start and signed correction, including returns without complements and a missing return term")
+
+
+def mixed_steps():
+    steps = action_side.recover_steps(len(sample),complete,[2,5,7,10])
+    zero = frozenset()
+    for i,x in enumerate(sample[:6]):
+        start = frozenset((i,i+6))
+        two,five,seven,ten = steps
+        if (two[start] == five[start] or five[two[start]] != two[five[start]]
+                or five[two[start]] != ten[start] or seven[start] != zero
+                or five[ten[start]] != start):
+            return False
+    return all(step[zero] == zero for step in steps)
+
+
+ok("7-shared", mixed_steps(), "paths differ within equal products, the zero type survives every base")
+
+
 # ---- 8. the digits ----------------------------------------------------------------
 digits = scene(10, 7)["digits"]
 dp = 1
@@ -328,7 +433,7 @@ ok("12-twin", action_side.table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})["delta"] =
    "to 5 and 7 is a choice among four (action_side.py selftest)")
 
 print(f"\n{count} statements hold.\n"
-      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 5-grammar-small, 5-grammar-bound, 7b, 7c, 7d, 9, 9-valuation, 11a, "
+      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 5-grammar-small, 5-grammar-bound, 7b, 7c, 7d, 7-incidence, 7-cuts, 9, 9-valuation, 11a, "
       "and that complementary halves silence a channel.\n"
       "A known theorem, checked here over a range: 11d.\n"
       "Computed over the range shown, not proved: 6b. Exhaustive finite counts: 12a to 12-twin.")

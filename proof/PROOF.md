@@ -185,6 +185,41 @@ here: `n - 2 = b/2` means `n = r + 4`, that is `2^r = r + 5`, which reads
 `2^r >= 16 > r + 5` and the gap widens [7c]. The same theorem gives, for
 `1/13`, `923 - 076 = 847 = 11 x 77`.
 
+### Which way does the difference point?
+
+Take any start $0\le x<n$ and any two successive blocks with the same place product $H$. Their bases may differ internally. Write $Hx=nA+y$ and $Hy=nC+z$ by division, keeping the remainders. Then
+
+$$n(H-1)\left(\frac{x}{n}-\frac A{H-1}\right)=y-x,\qquad
+n(C-A)=(H+1)(y-x)+x-z.$$
+
+Both equations follow by subtraction. Repetition of the first block alone means repeating its base word too. For a return $z=x$, the one signed difference accounts for both comparisons. Without a return the last term matters even for identical printed blocks. At $x=1,n=7,H=2$, both blocks are zero but $x,y,z$ are $1,2,4$. [7-cuts]
+
+For $x>0$ write $q=n/\gcd(x,n)$. The complement $y=n-x$ occurs exactly when $q\mid H+1$. This implies $z=x$, while $n=8,H=3,x=1$ returns through 3 without the complement. Under complementation the signed difference is $n-2x$. For $H=1000,n=7$ it runs through $5,1,3,-5,-1,-3$ in the decimal remainder order. Reduced modulo seven it lists the **predecessors** because $10(-2)\equiv1$. At $H=125$ the same complements hold and the difference now lists **successors** in base five.
+
+This also explains the [rotation with bit complementation](../action_side.py). For a word of width $w$, cyclic left rotation is doubling modulo $2^w-1$. Complementation negates that residue. On the words $1,\ldots,6$ at width three, this is exactly the missing numerator that would make two copies of $x/7$ sum with a third fraction to a whole number. On the full word set, zero and seven exchange, even though their common residue is fixed.
+
+More generally, $k$ copies of $x$ require $v=-kx\bmod n$ for a whole sum. For any positive product $B$ of radix steps,
+
+$$Bv=x\pmod n\iff q\mid Bk+1,\qquad Bx=v\pmod n\iff q\mid B+k.$$
+
+Substitute for $v$ and cancel the common divisor of $x$ and $n$. Both may hold, for example $n=3,x=1,k=1,B=2$. Neither need hold. When $v=0$ a proper fraction cannot supply that extra place. To retain the distinctions inside a word of bases, use **every prefix product** in these tests. For bases $(2,5)$ and $(5,2)$ on the sevenths, the intermediate places differ for every nonzero start while both products act as ten. A step of seven joins all starts at zero. [7-shared]
+
+### Can the direction be recovered after erasing the numbers?
+
+Suppose the occurrences consist of at least two copies of each nonzero residue modulo $n\ge2$, with arbitrary multiplicities. Keep the occurrences distinct, erase their values, and retain exactly which selections of two or three distinct occurrences have sum zero. These hypotheses concern complete incidence. An unread selection provides no exclusion.
+
+**Theorem.** These data recover the addition table up to relabelling and therefore the simultaneous steps of every specified radix on the recovered types. No choice of first occurrence is necessary. [7-incidence]
+
+* Each non-self-complementary type and its negative form a complete bipartite component of the two-occurrence sums. Both sides have at least two members. A self-complementary type forms a complete graph on its copies, including the possibility of just two. Thus the components recover the types and their negatives even at an even denominator. Adjoin the additive identity as a value with no recorded occurrence.
+* For opposite types the sum is zero. For other nonzero types $u,v$, the completing type in a triple is $-(u+v)$. This holds also for $u=v$. Two copies suffice except when the entire triple must share one type. If two copies of $u$ are used, $2u\ne0$ and no third occurrence completes them, the only possibility is $-2u=u$ with exactly two copies available. Hence even this absence specifies the sum. For example two copies each of $1/3$ and $2/3$ have no successful triples.
+* Every compatible naming preserves this addition, so it commutes with multiplication by every integer. A naming may change the generator, but it cannot change the step on the recovered types. Within each type the individual copies remain interchangeable. If several bases are possible, $b$ and $c$ agree on a set of starts exactly when each of their reduced denominators divides $b-c$. This follows by testing $(b-c)x=0$ at every start.
+
+The proof of the addition table also works in any finite abelian group with at least two occurrences per nonzero element. The [implementation](../action_side.py) checks the cyclic case by constructing a cyclic labelling and replaying the full incidence. It cannot certify that unreported observations were actually made.
+
+This recovers the whole sums of **every** size. For a selection with total $s$, the possible additional occurrences are exactly the unused copies of $-s$. An empty answer can mean that $s=0$ or that all copies of $-s$ are already participating. Under the hypotheses the recovered addition table distinguishes these cases without requiring another copy. If occurrence identities across observations are lost, counts of completions cannot substitute for these sets.
+
+**What changes with participation?** With just one of each seventh, the complements and two whole triples admit twelve namings. The unused contacts constitute a hexagon, since they connect the two triples with a matching removed. Any symmetry of that hexagon preserves both the complements and the triples. Double just one seventh. The triple using both copies has its single occurrence at the decimal predecessor. This distinguishes the direction. With one of each of the first four sevenths only $3+4$ and $1+2+4$ survive, so exchanging 1 and 2 preserves all whole sums. [7-direction, 7-loss]
+
 ## 2a. What a cyclic number inherits
 
 **Statement.** Let `p` be a prime whose decimal expansion has full period

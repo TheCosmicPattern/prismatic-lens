@@ -112,10 +112,104 @@ def remainder_move(b: int = 10, n: int = 7) -> dict[int, int]:
     return {orbit[i]: orbit[(i + 1) % len(orbit)] for i in range(len(orbit))}
 
 
+def recover_steps(count, selections, bases):
+    """All nonzero residue types present at least twice, labelled by occurrence.
+
+    Supply EVERY whole selection of two or three distinct indices in range(count).
+    Recover the types as sets of indices and the simultaneous moves on them.
+    The empty type denotes residue zero. Missing evidence is not a negative.
+    This decoder checks the complete-table hypothesis by reconstruction.
+    """
+    if type(count) is not int or count < 2:
+        raise ValueError("need at least two occurrences")
+    seen = set()
+    partners = [set() for _ in range(count)]
+    for selection in selections:
+        row = tuple(selection)
+        if (len(row) not in (2, 3) or any(type(i) is not int or not 0 <= i < count for i in row)
+                or len(set(row)) != len(row)):
+            raise ValueError("expected two or three distinct occurrence indices")
+        seen.add(frozenset(row))
+        if len(row) == 2:
+            i, j = row
+            partners[i].add(j)
+            partners[j].add(i)
+
+    # Complementary types form a complete bipartite component. The
+    # self-complementary type forms a clique, including the two-copy case.
+    zero = frozenset()
+    negative = {zero: zero}
+    by_index = {}
+    for i, adjacent in enumerate(partners):
+        if i in by_index:
+            continue
+        if not adjacent:
+            raise ValueError("isolated occurrence")
+        other = frozenset(adjacent)
+        own = frozenset(partners[next(iter(other))])
+        if len(other) == 1 or own & other:
+            own = other = other | {i}
+        for group, opposite in ((own, other), (other, own)):
+            if len(group) < 2 or any(partners[j] != opposite - {j} for j in group):
+                raise ValueError("incomplete complement component")
+            negative[group] = opposite
+            for j in group:
+                by_index[j] = group
+
+    sums = {}
+    for row in seen:
+        if len(row) == 3:
+            for i, j, k in permutations(row):
+                key = by_index[i], by_index[j]
+                value = negative[by_index[k]]
+                if sums.setdefault(key, value) != value:
+                    raise ValueError("conflicting completions")
+    for x in negative:
+        for y in negative:
+            if not x or not y:
+                sums[x,y] = x or y
+            elif y == negative[x]:
+                sums[x,y] = zero
+            elif (x,y) not in sums:
+                if x != y or len(x) != 2:
+                    raise ValueError("missing completion")
+                # Only x+x+x could require a third copy.
+                sums[x,y] = negative[x]
+
+    # A full cycle under addition by one element witnesses a cyclic
+    # labelling. Check every sum and every original occurrence against it.
+    modulus = len(negative)
+    for step in negative:
+        order = [zero]
+        for _ in range(1, modulus):
+            order.append(sums[order[-1],step])
+        if len(set(order)) == modulus:
+            break
+    else:
+        raise ValueError("no cyclic labelling")
+    if any(sums[x,y] != order[(i+j) % modulus]
+           for i,x in enumerate(order) for j,y in enumerate(order)):
+        raise ValueError("inconsistent addition")
+    for size in (2,3):
+        for row in combinations(range(count),size):
+            total = zero
+            for i in row:
+                total = sums[total,by_index[i]]
+            if (not total) != (frozenset(row) in seen):
+                raise ValueError("inconsistent occurrence selection")
+    moves = []
+    for base in bases:
+        if type(base) is not int or base < 2:
+            raise ValueError("integer base at least two required")
+        moves.append({x: order[(base*i) % modulus] for i,x in enumerate(order)})
+    return moves
+
+
 def rotate_complement_step(word: int, width: int) -> int:
     """On `width`-bit words: rotate one place, then complement every bit.
 
-    For width = 3 on the non-zero words 1..6, rotating left by 1 doubles
+    Zero and the all-ones word exchange. They represent the same residue
+    modulo 2**width-1 but remain distinct words. At width 3 on 1..6, rotation doubles
     modulo 7 and complementing subtracts from 7, giving multiplication by -2
     modulo 7 (the inverse of the base-10 remainder order 1 -> 3 -> 2 -> 6 -> 4 -> 5 -> 1,
     and directly the base-5 remainder order 1 -> 5 -> 4 -> 6 -> 2 -> 3 -> 1)."""
@@ -499,6 +593,9 @@ def selftest() -> int:
            all(rotate_complement_step(x, 3) == (-2 * x) % 7 for x in range(1, 7))
            and all(rotate_complement_step(move[x], 3) == x for x in range(1, 7))
            and scene(5, 7)["orbit"] == [1, 5, 4, 6, 2, 3])
+    expect("the two words representing zero exchange, while their common residue stays zero",
+           all(rotate_complement_step(0, w) == (1 << w)-1 and
+               rotate_complement_step((1 << w)-1, w) == 0 for w in range(1,13)))
     direct_counts = [len(cycle_lengths({w: rotate_complement_step(w, n) for w in range(1 << n)})) for n in range(1, 13)]
     burnside_counts = [rotate_complement_cycles(n) for n in range(1, 13)]
     expect("Burnside cycle count of rotate-then-complement on n-bit words matches direct enumeration for n = 1..12 "
