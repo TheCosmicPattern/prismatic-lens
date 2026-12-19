@@ -1,4 +1,6 @@
-# Prismatic Lens
+# Prismatic Lens — digits, carries and competing sequence rules
+
+Exact integer tools for repeating expansions in arbitrary bases, cyclotomic factors, permutation actions, and sequence search. Follow the remainder orbit rather than treating its printed digits as the object itself.
 
 **Two sequence rules agree for `53` terms and then disagree at term `54`: `449` versus `457`.** The lens finds the split, retains both rules, and searches their difference as a sequence in its own right. Applied to `1/7 = 0.(142857)`, it also separates the factor `111` already present in the digit polynomial from the factor `11` that enters through radix carrying—distinctions hidden by reading only the final integer.
 
@@ -34,8 +36,6 @@ python3 prism.py scene 10 7
                  3 | 111 | silent: Phi_3(x) divides the digits as a polynomial, other factor x^3 + 3x^2 - 2x + 7
                  6 | 91  (the block has only part of it) | sounds, -10
 ```
-
-**Workshop connection.** The 53-term agreement is a finite reading shared by two distinct continuations. The [source-arity and fiber criterion](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#source-arity-and-retained-return) makes the same distinction exact for arbitrary source counts: uniqueness of the target requires constancy across the entire retained-reading fiber. [Shared atlas](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#when-the-missing-relation-becomes-the-next-calculation).
 
 ## How to read that
 
@@ -219,3 +219,5 @@ This repository contains none of it, and must not: it is governed by the [OEIS E
 [Apache-2.0](LICENSE). See [`NOTICE`](NOTICE).
 
 The observation about 142857 and the prismatic normalization (the four integer channels for a six-step return, and the action-side table) are the author's. The code, proofs and pages here were written with an AI coding assistant under the author's direction, and checked by running and by hand as recorded in `CHECKED.md`; the author is solely responsible for the content.
+
+[Explore connected scenes](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#what-changes-when-every-digit-can-participate) · [Workshop map](https://github.com/TheCosmicPattern/TheCosmicPattern).
