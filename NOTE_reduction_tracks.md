@@ -40,6 +40,28 @@ So the track from `r_{i+1}` takes `d_i` steps to pass digit `d_i`, and zero step
 
 Two remarks. The track's values are not all remainders: between remainders it holds the partial sums `r_{i+1} + j·x`, which can exceed `x` (the 8 and the 11 above). And the track is periodic from its first value, with nothing before the cycle, because it runs along a cycle of remainders.
 
+## All starting values: classify the basins, not just the orbit of 1
+
+Let b and x be as above, but start from **any** positive integer y. Use representatives 1,...,x for residues modulo x (x represents zero). Multiplication by b permutes these representatives. Every orbit O of that permutation gives exactly one positive reduction-track cycle; every starting y enters the cycle of the orbit containing y mod x. Its exact period is the sum of the long-division digits around O, where b r = d x + r' and r' is the representative in 1,...,x.
+
+Proof: choose any representative r in O not divisible by b. Such an r exists because iterating predecessor divisions through representatives all divisible by b would strictly decrease positive integers forever. Run the long-division orbit backwards. The proof above holds unchanged: each positive digit d accounts for d additions, and a chain of zero digits costs none. The intermediate states r'+j x for j≥1 before the final division exceed x. Their underlying residue identifies r' uniquely; different j give distinct states. Hence no premature return to the chosen representative is possible. All b-free representatives of O occur on the resulting simple cycle.
+
+For a b-free starting value y>x, there is a unique j in 1,...,b−1 such that b divides y+j x. The track performs those j additions (no earlier division), then divides by at least b; the new value y' satisfies
+
+    y' ≤ (y+(b−1)x)/b = x+(y−x)/b.
+
+The positive integer excess over x therefore eventually disappears, so the track reaches a b-free representative at most x. A starting value divisible by b needs only the initial track step to become b-free. Throughout, addition of x and division by a power of b preserve membership in the same modular orbit because b is invertible modulo x. This proves both entry into the cycle and the impossibility of moving to another basin. The zero-residue orbit has digit b−1 and the cycle x,2x,...,(b−1)x.
+
+Consequently the number of cycles is
+
+    sum over d|x of phi(x/d)/ord_(x/d)(b),
+
+with phi(1)=ord_1(b)=1. Indeed each gcd class gcd(r,x)=d is carried to the units modulo x/d, whose multiplication orbits all have the order of b as their length. The actual track period is generally different from the multiplication orbit length.
+
+This is an all-starting-value closure of the *add-and-reduce* system. The decreasing excess after each division, not the finite residue orbit alone, proves eventual arrival. For x=7,b=3 the two residue orbits are {1,2,3,4,5,6} and {7}, with track periods 6 and 2. It is an exact contrasting scene for [Collatz](https://github.com/TheCosmicPattern/collatz/blob/main/COLLATZ_COMBINED_CLOSURE.md): its odd step multiplies the actual value, and the same decreasing-excess argument no longer follows. The arithmetic of an attained return can therefore be supplied without pretending the two dynamics are conjugate.
+
+The account's [independent replay](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/tools/check_relational_returns.py) checks 3,682 such cycles and the basins of all positive starts through 3x for b=2..12, x=2..80 coprime to b. The proof is for arbitrary b,x and y, not extrapolation from those cases. No priority claim is made.
+
 ## What was already known, and what was not found
 
 Read from the OEIS export of 17 October 2026.
