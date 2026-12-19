@@ -264,6 +264,8 @@ and at `x = 10` this is `142857 = 111 x 1287`. [11a] The factor 11 is in
 142857 as well, but `x + 1` does not divide the digit polynomial: it leaves
 `-11`, which is what channel 2 sounds [11b].
 
+<a id="33a-separate-integral-carry-solutions-need-not-assemble-into-an-integral-cyclic-carry"></a>
+
 **3.3a. Separate integral carry solutions need not assemble into an integral cyclic carry.** Write the raw-minus-displayed coefficient polynomial in descending place order as $D(X)$ and the cyclic carry polynomial as $C(X)$, with length m and radix b. The place relation $d_j=bc_j-c_{j+1}$ yields
 
 $D(X)=(b-X)C(X)+c_0(X^m-1).$
