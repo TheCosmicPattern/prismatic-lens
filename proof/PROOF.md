@@ -264,6 +264,17 @@ and at `x = 10` this is `142857 = 111 x 1287`. [11a] The factor 11 is in
 142857 as well, but `x + 1` does not divide the digit polynomial: it leaves
 `-11`, which is what channel 2 sounds [11b].
 
+**3.3a. Separate integral carry solutions need not assemble into an integral cyclic carry.** Write the raw-minus-displayed coefficient polynomial in descending place order as $D(X)$ and the cyclic carry polynomial as $C(X)$, with length m and radix b. The place relation $d_j=bc_j-c_{j+1}$ yields
+
+$D(X)=(b-X)C(X)+c_0(X^m-1).$
+
+On any channel $d\mid m$ an integral solution modulo $\Phi_d(X)$ exists exactly when $\Phi_d(b)\mid D(b)$. Necessity is evaluation at b. For sufficiency, if $D(b)=q\Phi_d(b)$, subtract $q\Phi_d(X)$; the result vanishes at b and hence divides by $b-X$ over the integers. Since $b-X$ has no root on the unit circle, that solution is unique over the rational channel space.
+
+All channels separately admit integer solutions iff $L=\operatorname{lcm}_{d\mid m}\Phi_d(b)$ divides $D(b)$. One integer cyclic carry polynomial exists iff $Q=b^m-1=\prod_{d\mid m}\Phi_d(b)$ divides $D(b)$, by the same evaluation argument modulo $X^m-1$ (or by the [place recurrence](https://github.com/TheCosmicPattern/dossiers/blob/main/NUMERALS/NUM_11_REPTEND_CARRY_AND_RADIX_DILATION_DOSSIER.md#which-carries-can-be-recovered-from-a-closed-sequence)). There are exactly $Q/L$ classes modulo Q that pass every separate integral channel test, only one of which passes the joined test.
+
+At $(b,m)=(10,6)$ the factors are 9, 11, 111, 91; their least common multiple is 333333, not 999999. The constant difference polynomial 333333 passes every channel's integral test but has no integral cyclic carry: its seam carry would be $1/3$. The same raw difference scaled by three closes. The channel decomposition over the rationals does not by itself preserve the integer lattice. This is a separate issue from polynomial silence, which detects exact zero on the channel, and from identifying the printed digits of a single expansion.
+
+
 **3.4. Complementary halves silence half the channels.** If `m` is even and
 `a_j + a_(j+m/2) = b - 1` for every `j`, then channel `d` is silent for every
 `d > 1` dividing `m/2`.
