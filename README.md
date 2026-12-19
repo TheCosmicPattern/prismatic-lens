@@ -35,6 +35,8 @@ python3 prism.py scene 10 7
                  6 | 91  (the block has only part of it) | sounds, -10
 ```
 
+**Workshop connection.** The 53-term agreement is a finite reading shared by two distinct continuations. The [source-arity and fiber criterion](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#source-arity-and-retained-return) makes the same distinction exact for arbitrary source counts: uniqueness of the target requires constancy across the entire retained-reading fiber. [Shared atlas](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#when-the-missing-relation-becomes-the-next-calculation).
+
 ## How to read that
 
 The block has six digits, and 6 has four divisors: 1, 2, 3, 6.
