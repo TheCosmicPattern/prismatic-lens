@@ -144,6 +144,24 @@ ok("5-twin", not family[5]["full_period"] and order(36, 31) == 3 and family[7]["
    and not family[7]["phi2"],
    "r = 5: base 36 has order 3 modulo 31, not 30, so there is no cyclic number; r = 7 has one and no alignment")
 
+# ---- 5a. weak grammar classification versus the specified alignment ------------
+ok("5-grammar-small", reads_in_scaffold(factor(8), 2) and reads_in_scaffold(factor(142857), 3)
+   and not identities(2)["block"] and identities(3)["block"],
+   "r=2 and r=3 pass the same fifteen-expression grammar; only r=3 has the prescribed four-block alignment")
+def grammar_capacity(x):
+    nn, kk, bb = scaffold(x)
+    return x**3 * nn * (nn+kk) * (2*nn-1) * (2**kk+nn*x)
+
+capacity_ok = True
+for x in (5, 7, 13, 17):
+    nn, kk, bb = scaffold(x)
+    # Compare the all-r upper and lower bounds by exponents; no huge factorization.
+    capacity_ok &= (nn >= 3*x and kk >= 2*x and (x-1)*nn > 7*x+3
+                    and nn*x < 2**kk and grammar_capacity(x) < 2**(nn+5*x+3)
+                    and x*(nn-2) > nn+5*x+3)
+ok("5-grammar-bound", capacity_ok and all((x-1)*(2**x-1) > 7*x+3 for x in range(5, 1000, 2)),
+   "the analytic capacity bound excludes all odd r>=5; checked here across 498 odd r without factoring enormous quotients")
+
 # ---- 6. the comparison with other cyclic numbers: one rule, able to fail ---------
 listed = {
     17: {3: 2, 11: 1, 73: 1, 101: 1, 137: 1, 5882353: 1},
@@ -216,6 +234,44 @@ ok("9-why", all((p - 1) % 2 == 0 for p in (17, 19, 23, 29, 47, 61, 97)) and orde
    "why 11 always survives: the period p - 1 of a cyclic number is even. It is not true of every period: "
    "1/37 has period 3 and its block 027 is not divisible by 11")
 
+# ---- 9a. exact valuations across bases, prime and composite denominators --------
+def valuation(value, q):
+    a = 0
+    while value % q == 0:
+        value //= q
+        a += 1
+    return a
+
+def inherited_valuation(base, m, denominator, q):
+    if base % q == 0:
+        return 0
+    if q == 2:
+        total = valuation(base-1, 2)
+        if m % 2 == 0:
+            total += valuation(base+1, 2) + valuation(m, 2) - 1
+        return total - valuation(denominator, 2)
+    d = order(base, q)
+    return 0 if m % d else valuation(base**d-1, q) + valuation(m//d, q) - valuation(denominator, q)
+
+v_cases = 0
+valuation_ok = True
+for bb in range(2, 17):
+    for m in range(1, 25):
+        whole = bb**m-1
+        for denominator in range(1, 35):
+            if whole % denominator:
+                continue
+            block = whole // denominator
+            for q in (2, 3, 5, 7, 11, 13, 17, 19, 37):
+                valuation_ok &= inherited_valuation(bb, m, denominator, q) == valuation(block, q)
+                v_cases += 1
+ok("9-valuation", valuation_ok and v_cases == 21744, f"{v_cases} exact cross-base prime valuation checks, including cancellation")
+block31, m31 = repetend(31)
+block37, m37 = repetend(37)
+ok("9-odd-twin", m31 == 15 and block31 % 37 == 0 and all(block31 % q != 0 for q in (7,11,13))
+   and m37 == 3 and block37 == 27 and block37 % 37 != 0,
+   "odd period 15 inherits 37 but not 11; odd period 3 with denominator 37 cancels it")
+
 # ---- 10. the prism: the same split, applied to the digits -------------------------
 p7, p13 = prism(digits), prism(scene(10, 13)["digits"])
 ok("10a", p7[1] == [27] * 6 and p7[2] == [-11, 11] * 3 and p7[3] == [0] * 6,
@@ -272,7 +328,7 @@ ok("12-twin", action_side.table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})["delta"] =
    "to 5 and 7 is a choice among four (action_side.py selftest)")
 
 print(f"\n{count} statements hold.\n"
-      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 7b, 7c, 7d, 9, 11a, "
+      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 5-grammar-small, 5-grammar-bound, 7b, 7c, 7d, 9, 9-valuation, 11a, "
       "and that complementary halves silence a channel.\n"
       "A known theorem, checked here over a range: 11d.\n"
       "Computed over the range shown, not proved: 6b. Exhaustive finite counts: 12a to 12-twin.")

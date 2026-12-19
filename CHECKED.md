@@ -4,6 +4,10 @@ Checked on `2026-12-01`, Python 3.9.6. The first pass of the scan ran against th
 
 **Read as published.** On 1 December 2026 a fresh copy of this repository was taken from the code host and every file in it was read whole, line by line, against the runs. That read found about thirty-five defects, five of them of substance, and they are corrected in the commit that added this paragraph: a statement about the catalogue's convention that was false; a search result stated without the condition it was run under; a count of requests that had been inferred and not counted; a citation that could not be confirmed; and two tests that could not fail. The corrected pages were then read whole a second time before they were pushed. That found six more, among them a count the first correction had restated and left off by one (the fetching run asked for 498 sequences, not 497), and a statement still marked "computed" on two pages after its proof had been written. A page here is not called checked unless it has been read whole in the form a reader gets it.
 
+## 2026-12-19: grammar classification and exact inheritance
+
+The original grammar passes both $r=2$ and $r=3$, while the prescribed alignment passes only $r=3$. The new capacity inequality excludes every remaining prime Mersenne length, without factoring its huge full-exponent quotient. The valuation formula applies to arbitrary bases and denominators dividing the numerator, including odd periods, denominator cancellation, and the prime 2. The verification now reports 45 named statements and 21,744 exact valuation comparisons; the checks remain active under Python `-O`. See [proofs](proof/PROOF.md#classification-of-the-fifteen-expression-grammar) and tags `5-grammar-small`, `5-grammar-bound`, `9-valuation`, `9-odd-twin`.
+
 ## The lens
 
 | claim | command | by hand |

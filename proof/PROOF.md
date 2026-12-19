@@ -111,6 +111,27 @@ and `Phi_2(5) = 6`, and no `Phi_3` or `Phi_6` for items 3 and 4 to be about
 are false there; the point is that at `r = 2` they are not statements about
 the expansion at all.
 
+### Classification of the fifteen-expression grammar
+
+Fix the original grammar, as implemented in the verifier:
+
+    r, r^2, r^3, k, n, n+k, 2n-1, n-1, n+r,
+    2^k, 2^k+nr, 2^r, nr, nk, n(n-1).
+
+For $r\ge2$ and $n=2^r-1$ prime, let $Q=(b^{n-1}-1)/n$ in canonical base $b=n+r$, with $k=n-r$. Say the weak test passes if every maximal prime-power block of $Q$ is in that grammar.
+
+**Theorem 1a.** The weak test passes exactly at $r=2,3$. The four-block cyclotomic alignment occurs only at $r=3$.
+
+*Proof.* At $r=2$, $(n,k,b)=(3,1,5)$, $Q=8=r^3$: the weak test passes, but there are only two cyclotomic layers and no four-block alignment. At $r=3$, $Q=142857=27\cdot11\cdot13\cdot37$.
+
+If $n$ is prime, $r$ is prime. The remaining case is odd $r\ge5$. Then $b,k$ are even and $Q$ is odd. Of the fifteen expressions only $r,r^2,r^3,n,n+k,2n-1,2^k+nr,nr$ are odd. The last is the product of distinct primes $n,r$, not a prime power; at most one of $r,r^2,r^3$ can be a maximal prime-power block. Therefore the grammar can contain all the blocks only if
+
+$Q\le r^3 n(n+k)(2n-1)(2^k+nr).$
+
+But $n\ge3r$, $k\ge2r$, and $nr<2^{2r}\le2^k$; also $r<2^r$, $n<2^r$, $n+k,2n-1<2^{r+1}$. Thus the product is strictly below $2^{k+6r+3}=2^{n+5r+3}$. Since $b>2^r$ and $n<2^r$, $Q>2^{r(n-2)}$. The inequality $r(n-2)>n+5r+3$ follows from $(r-1)n\ge3r(r-1)>7r+3$. This contradicts the grammar bound. Hence only $r=2,3$ pass. The specific identity $\Phi_2(b)=n+k$ forces $r=3$ by Theorem 1(2). ∎
+
+The distinction is important: a grammar that recognizes all prime-power blocks is not the same relation as a prescribed alignment of cyclotomic layers. The small $r=2$ scene is a genuine positive example of the first and a failing twin of the second. Neither theorem is a claim about all arbitrary digit integers.
+
 ## 2. The two halves
 
 **Theorem 2.** Let `n >= 3` and `b >= 2` have no common factor, let the period
@@ -158,6 +179,19 @@ dividing it. ∎
 The first version gave the reason for the 11 as "1 and 2 divide every positive
 integer". The reason is that `m` is even: `1/37` has period 3, and its block
 `027` is not divisible by 11.
+
+### Exact prime-power inheritance in every base
+
+**Theorem 2b (application of the standard lifting-the-exponent identity).** Let $b\ge2$, $m\ge1$ and a positive integer $N$ divide $b^m-1$. Put $B=(b^m-1)/N$; when $m=\operatorname{ord}_N(b)$ and $N>1$ this is the repetend of $1/N$, allowing leading zeroes. For every odd prime $q$ not dividing $b$, set $d=\operatorname{ord}_q(b)$. Then
+
+$v_q(B)=\begin{cases}
+0,&d\nmid m,\\
+v_q(b^d-1)+v_q(m/d)-v_q(N),&d\mid m.
+\end{cases}$
+
+Indeed $q$ divides $b^m-1$ exactly when $d$ divides $m$. In that case apply the elementary lifting-the-exponent identity to $(b^d)^{m/d}-1$ and subtract the valuation of the denominator. For completeness, if $q=2$ and $b$ is odd, the numerator valuation is $v_2(b-1)$ for odd $m$, and $v_2(b-1)+v_2(b+1)+v_2(m)-1$ for even $m$; subtract $v_2(N)$. If $q$ divides $b$, its valuation is zero. These identities follow by expanding powers: for odd $q\mid x-1$, raising $x$ to $q$ increases $v_q(x-1)$ by one, while raising to an exponent coprime to $q$ preserves it. For $q=2$ and odd $x$, an odd exponent preserves the valuation, first squaring adds $v_2(x+1)$, and each subsequent squaring adds one.
+
+In base ten the orders of $3,11,37,7,13$ are $1,2,3,6,6$. For period 15 of $1/31$, $37$ survives while $11,7,13$ do not; for period 3 of $1/37$, the denominator cancels the $37$ and the block is $027$. The full-period-prime rule above is a special even-period scene of this exact valuation formula, not a law of all periods.
 
 ## 3. The prism
 
