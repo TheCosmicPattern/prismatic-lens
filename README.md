@@ -116,7 +116,7 @@ The first scan left 26 of 126 rules unsettled and one apparent agreement false. 
 
 ### Where the scan used to discard, and what stands there now
 
-- `--fetch` obtains the missing long term list for a surviving candidate, rather than silently deciding when a finite list ends.
+- A longer list can extend a comparison when its indexed terms are consecutive and contain the entire listed row. For example, suppose the catalogue lists `4, 7, 11, 16`. If that row occurs twice in the longer list, followed by `22, 29` and `22, 30`, both placements establish the next term, 22. The comparison ends there. Reordering the two occurrences gives the same evidence.
 - `residual` retains each rule's terms absent from the other rule. For `half-turn` and `no-fourth-root`, [the one-sided relation is proved](proof/PROOF.md#4a-a-relation-the-scan-surfaced); the remaining primes begin 113, 257, 281, 353, 577 in base 2. Searches in bases 2, 3, 5 and 10 found no match in the June 2026 copy.
 - `index` and `where` search at every position using the compositional fingerprint `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)`, a two-pass offset layout and a 16-byte-aligned, memory-mapped disk image. Opening it checks the 4096-byte pages with a reverse [7,4,3] junction walk. [Timings, equality with the plain scan and corruption tests](CHECKED.md#the-sequences) belong with their evidence. No catalogue sequence in that scan began inside any of the 133 rules beyond its first four terms.
 

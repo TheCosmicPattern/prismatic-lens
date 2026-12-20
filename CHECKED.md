@@ -37,6 +37,8 @@ The cross-incidence check compares the actual triples in its matrix with the two
 
 ## The sequences
 
+The current self-test checks how a longer list extends the printed catalogue row. An earlier occurrence of `4, 7, 99` once turned the verified prefix `4, 7, 11, 16` into a reported disagreement at 11. The complete row now identifies eligible placements. Where two placements continue with 22 and then diverge, both orders extend the comparison by exactly one term. The file test admits consecutive negative indices and rejects a gap, a duplicate, a reversal and nonnumeric indices. These are synthetic cases. The three dated catalogue runs below retain their original results.
+
 | claim | command | by hand |
 | :--- | :--- | :--- |
 | First pass: 126 sequences, 46 agree / 17 differ / 8 brief / 1 ambiguous / 54 absent | `python3 prism.py scan --oeis stripped.gz --names names.gz` at the first push of this version, against the export of 17 October 2026 | The whole output (426 lines) was read. The author's reading of it: the 17, the 8 and the 1 map what needs to be improved. They did. |

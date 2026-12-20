@@ -775,11 +775,22 @@ def long_terms(entries: str, a: str) -> list[int] | None:
 
 def _read_bfile(path: str) -> list[int]:
     out = []
+    previous = None
     with open(path, "rt", encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            parts = line.split()
-            if len(parts) >= 2 and not parts[0].startswith("#") and parts[1].lstrip("-").isdigit():
-                out.append(int(parts[1]))
+            fields = line.partition("#")[0].split()
+            if not fields:
+                continue
+            if len(fields) != 2:
+                return []
+            try:
+                index, value = map(int, fields)
+            except ValueError:
+                return []
+            if previous is not None and index != previous + 1:
+                return []
+            out.append(value)
+            previous = index
     return out
 
 
@@ -1244,10 +1255,22 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
             # match could count: that is the one place more of their terms can change the verdict.
             if extend and differs is None and (at <= 3 or agree >= 20) and len(terms) - skip > agree:
                 longer = extend(a)
-                if longer and len(longer) > len(theirs) and any(
-                        longer[i:i + probe] == run for i in range(len(longer) - probe + 1)):
-                    theirs, source = longer, "long"
-                    at, agree, differs, theirs_at = lay(theirs)
+                if longer and len(longer) > len(theirs):
+                    # The stripped catalogue gives values without absolute indices.
+                    # Keep only extra terms agreed by every placement of its full row.
+                    width = len(theirs)
+                    starts = [i for i in range(len(longer) - width + 1)
+                              if longer[i:i + width] == theirs]
+                    if starts:
+                        stop = min(len(longer) - starts[-1], at + len(terms) - skip)
+                        for j in range(width, stop):
+                            term = longer[starts[0] + j]
+                            if any(longer[i + j] != term for i in starts):
+                                break
+                            theirs.append(term)
+                        if len(theirs) > width:
+                            source = "long"
+                            at, agree, differs, theirs_at = lay(theirs)
             out[a] = {"a": a, "skip": skip, "at": at, "agree": agree, "differs_at": differs, "theirs_at": theirs_at,
                       "overlap": min(len(terms) - skip, len(theirs) - at), "source": source}
     return sorted(out.values(), key=lambda h: (h["differs_at"] is not None, -h["agree"]))
@@ -2137,6 +2160,18 @@ def selftest() -> int:
     expect("twin: and ABSENT when the long list parts at term 41, which fourteen listed terms could never show",
            verdict(confront(mine, short, extend=drifts.get), terms=mine) == "ABSENT"
            and confront(mine, short, extend=drifts.get)[0]["differs_at"] == 40)
+    listed_run = [4, 7, 11, 16]
+    trial = listed_run + [22, 29]
+    alternative = listed_run + [22, 30]
+    def extended_hit(long_list):
+        return confront(trial, [("A000000", ",4,7,11,16,")], probe=2, skips=(0,),
+                        extend=lambda _: long_list)[0]
+    expect("a shared probe cannot replace the listed row",
+           extended_hit([4, 7, 99] + trial)["agree"] == 6
+           and extended_hit([4, 7, 99, 22, 29])["source"] == "listed")
+    expect("each complete placement agrees at 22; neither order establishes the next term",
+           all(extended_hit(sequence)["agree"] == 5 and extended_hit(sequence)["differs_at"] is None
+               for sequence in (trial + alternative, alternative + trial)))
     tail = [("A900021", "," + ",".join(["7", "7", "9", "2", "8", "8", "1", "5"] + [str(3 * i + 1) for i in range(14)]) + ",")]
     expect("our opening run found only at the tail of a catalogued sequence's terms, after eight terms ours has no "
            "counterpart for, is not that sequence from its start: ABSENT, not UNDECIDED",
@@ -2239,6 +2274,13 @@ def selftest() -> int:
         expect("an unavailable or interrupted b-file can be retried; a usable list is reused",
                attempts == [None, None, None, [8, 13, 21], [8, 13, 21]]
                and fetch.call_count == wait.call_count == 4)
+        bfile = os.path.join(cache, "b000000.txt")
+        for indices in ((-2, -1, 0), (-2, 0, 1), (0, 0, 1), (2, 1, 0), ("x", "y", "z")):
+            with open(bfile, "w") as stream:
+                for index, value in zip(indices, (8, 13, 21)):
+                    print(index, value, "# local fixture", file=stream)
+            expected = [8, 13, 21] if indices == (-2, -1, 0) else []
+            expect(f"b-file term positions {indices} retain their adjacency", _read_bfile(bfile) == expected)
     with tempfile.TemporaryDirectory() as tmpdir:
         idx_big = build_index(cat3, bits=12)
         idx_path = os.path.join(tmpdir, "test.pidx")
