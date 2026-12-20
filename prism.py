@@ -512,20 +512,64 @@ def has_fourth_root(b: int, q: int) -> bool:
     return pow(b, (q - 1) // gcd(4, q - 1), q) == 1
 
 
-def track(x: int, b: int) -> list[int]:
-    """The reduction track of x in base b: start at 1, and repeatedly add x
-    and then divide out every factor b. Returned up to, not including, the
-    first value that repeats. For x >= 2 with no factor in common with b the
-    track comes back to 1, and its length is the sum of the digits of the
-    repeating block of 1/x in base b. See NOTE_reduction_tracks.md."""
-    out, y = [], 1
-    while y not in out:
-        out.append(y)
+def track_scene(x: int, b: int, y: int = 1) -> dict:
+    """Exact fate of every positive additive reduction trajectory (any base).
+    A cyclic report separates its actual prefix and cycle. An escaping report
+    supplies the first certified state of its indefinitely additive continuation.
+    See NOTE_reduction_tracks.md for termination of this decision procedure.
+    """
+    if b < 2 or x < 1 or y < 1:
+        raise ValueError("Require base >= 2 and positive increment and start")
+    g, seen, history = gcd(b, x), {}, []
+    while y not in seen:
+        if y % g:
+            return {"prefix": history, "cycle": [], "escape": y}
+        seen[y] = len(history)
+        history.append(y)
         y += x
         while y % b == 0:
             y //= b
-    return out
+    i = seen[y]
+    return {"prefix": history[:i], "cycle": history[i:], "escape": None}
 
+
+def cyclic_track_states(x: int, b: int) -> set[int]:
+    """All cyclic states, computed from actual residue orbits of the
+    coprime increment and the shared-factor admissibility of every cycle.
+    """
+    if b < 2 or x < 1:
+        raise ValueError("Require base >= 2 and positive increment")
+    a = x
+    while gcd(a, b) > 1:
+        a //= gcd(a, b)
+    h = x // a
+    unseen, admitted = set(range(1, a+1)), set()
+    while unseen:
+        t = next(iter(unseen))
+        orbit = []
+        while t in unseen:
+            orbit.append(t)
+            unseen.remove(t)
+            t = (b*t-1) % a + 1
+        candidates = set()
+        for r in orbit:
+            d = (-r * pow(a, -1, b)) % b
+            candidates.update(h*(r+j*a) for j in range(d))
+        if all(z % b for z in candidates):
+            admitted.update(candidates)
+    return admitted
+
+
+def track(x: int, b: int) -> list[int]:
+    """The original digit-sum track: coprime positive x, start at 1.
+    Use track_scene for an arbitrary increment or start, including escape.
+    """
+    if b < 2 or x < 1 or gcd(x, b) != 1:
+        raise ValueError("The digit-sum track requires a positive coprime increment; use track_scene")
+    result = track_scene(x, b)
+    if result["escape"] is not None or result["prefix"]:
+        raise ArithmeticError("Coprime track did not return to one")
+    return result["cycle"]
 
 RULES = {
     "period":       ("a(n) = order of b modulo n, or 0 when b and n share a factor, n = 1, 2, 3, ...",
@@ -1716,6 +1760,22 @@ def selftest() -> int:
         nonlocal bad
         bad = bad or not ok
         print(f"  {'ok     ' if ok else 'BROKEN '} {label}")
+
+    expect("noncoprime reduction can cycle or escape",
+           track_scene(6, 4, 2)["cycle"] == [2]
+           and track_scene(6, 4, 1)["escape"] == 1
+           and track_scene(2, 4, 2)["escape"] == 1)
+    all_tracks = True
+    for b0 in range(2, 9):
+        for x0 in range(1, 31):
+            actual = set()
+            for y0 in range(1, b0*x0+1):
+                report = track_scene(x0, b0, y0)
+                actual.update(report["cycle"])
+                if report["escape"] is not None:
+                    all_tracks &= report["escape"] % gcd(b0, x0) != 0
+            all_tracks &= actual == cyclic_track_states(x0, b0)
+    expect("all start outcomes and all shared-factor cyclic states", all_tracks)
 
     s = scene(10, 7)
     expect("1/7 in base 10: period 6, repetend 142857", s["period"] == 6 and s["repetend"] == 142857)
