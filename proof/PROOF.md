@@ -204,6 +204,8 @@ n(C-A)=(H+1)(y-x)+x-z.$$
 
 Both equations follow by subtraction. Repetition of the first block alone means repeating its base word too. For a return $z=x$, the one signed difference accounts for both comparisons. Without a return the last term matters even for identical printed blocks. At $x=1,n=7,H=2$, both blocks are zero but $x,y,z$ are $1,2,4$. [7-cuts]
 
+At the same $n=7,H=2$, a start of zero also prints two zeros. Its remainders are $0,0,0$. Keeping the next two binary digits distinguishes the starts: $1/7$ continues with $10$, while zero continues with $00$. In every base the zero start returns to itself; its two zero blocks sum to zero, whereas complementary blocks sum to $H-1$.
+
 For $x>0$ write $q=n/\gcd(x,n)$. The complement $y=n-x$ occurs exactly when $q\mid H+1$. This implies $z=x$, while $n=8,H=3,x=1$ returns through 3 without the complement. Under complementation the signed difference is $n-2x$. For $H=1000,n=7$ it runs through $5,1,3,-5,-1,-3$ in the decimal remainder order. Reduced modulo seven it lists the **predecessors** because $10(-2)\equiv1$. At $H=125$ the same complements hold and the difference now lists **successors** in base five.
 
 This also explains the [rotation with bit complementation](../action_side.py). For a word of width $w$, cyclic left rotation is doubling modulo $2^w-1$. Complementation negates that residue. On the words $1,\ldots,6$ at width three, this is exactly the missing numerator that would make two copies of $x/7$ sum with a third fraction to a whole number. On the full word set, zero and seven exchange, even though their common residue is fixed.

@@ -283,8 +283,9 @@ ok("7-direction", len(allowed_orders(tuple(range(1,7)))) == 12
 
 
 def block_check():
+    zero_starts = positive_starts = 0
     for m in range(2,33):
-        for x in range(1,m):
+        for x in range(m):
             for b in range(2,17):
                 for h in range(1,5):
                     H = b**h
@@ -292,18 +293,26 @@ def block_check():
                     C,z = divmod(H*y,m)
                     delta = y-x
                     if (m*(C-A) != (H+1)*delta+x-z or
-                            m*(H-1)*(Fraction(x,m)-Fraction(A,H-1)) != delta or
-                            (y==m-x) != ((H+1)%(m//gcd(x,m))==0)):
+                            m*(H-1)*(Fraction(x,m)-Fraction(A,H-1)) != delta):
+                        return False
+                    if x == 0:
+                        zero_starts += 1
+                        if (A, C, y, z) != (0, 0, 0, 0):
+                            return False
+                        continue
+                    positive_starts += 1
+                    if (y==m-x) != ((H+1)%(m//gcd(x,m))==0):
                         return False
                     if y==m-x and (z!=x or C+A!=H-1 or delta!=m-2*x):
                         return False
-    return True
+    return (zero_starts, positive_starts) == (1860, 29760)
 
 
 A,y = divmod(2,7)
 C,z = divmod(2*y,7)
 ok("7-cuts", block_check() and (3**2%8,3%8)==(1,3)
-   and (A,C,y,z)==(0,0,2,4) and 7*(C-A) != 3*(y-1),
+   and (A,C,y,z)==(0,0,2,4) and 7*(C-A) != 3*(y-1)
+   and divmod(4*z,7)==(2,2) and divmod(4*0,7)==(0,0),
    "every start and signed correction, including returns without complements and a missing return term")
 
 
