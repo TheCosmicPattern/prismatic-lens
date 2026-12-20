@@ -62,6 +62,11 @@ This is an all-starting-value closure of the *add-and-reduce* system. The decrea
 
 The account's [independent replay](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/tools/check_relational_returns.py) checks 3,682 such cycles and the basins of all positive starts through 3x for b=2..12, x=2..80 coprime to b. The proof is for arbitrary b,x and y, not extrapolation from those cases. No priority claim is made.
 
+
+The orbit also determines **every cyclic integer**, not just the cycle length. For each representative $t\in\{1,\ldots,x\}$ let $d(t)$ be the unique integer in $[0,b-1]$ such that $t+d(t)x$ is divisible by $b$. Then the cycle of orbit $O$ consists exactly of
+$$\{t+jx:t\in O,\ 0\le j<d(t)\}.$$
+Indeed $d(t)$ is the digit of the unique predecessor of $t$ under multiplication by $b$. A positive digit traverses just these consecutive positions before division; a zero digit supplies no position, and the further divisions skip its representative. Distinct representatives cannot name the same integer. Thus the period is also $(b-1)\sum_{t\in O}t/x$ (sum the original long-division equations around the orbit). Summing over all orbits, the number of cyclic positive integers is exactly $(b-1)(x+1)/2$, even when the individual periods differ. For $x=7,b=2$, orbits $\{1,2,4\},\{3,5,6\},\{7\}$ have periods 1, 2, 1; the cyclic integers are $1,3,5,7$. Given any positive $y=t+jx$, the membership reading $j<d(t)$ now decides immediately whether it is cyclic. This is stronger than locating its eventual basin and does not require running the trajectory. The formula uses the actual add-and-reduce operation, including its zero-digit passages and its coprime hypothesis.
+
 ## What was already known, and what was not found
 
 Read from the OEIS export of 17 October 2026.
