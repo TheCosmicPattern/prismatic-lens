@@ -1282,6 +1282,16 @@ def _shared_extension(listed, longer, extra_limit):
     return result
 
 
+def _examples_by_entry(hits):
+    """One representative for each of the first three matching catalogue entries."""
+    examples = {}
+    for h in hits:  # confront orders successful placements by decreasing overlap
+        examples.setdefault(h["a"], h)
+        if len(examples) == 3:
+            break
+    return list(examples.values())
+
+
 def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, slack: int = 3) -> str:
     """CONSTANT, AGREES, TIED, UNDECIDED or ABSENT.
 
@@ -2555,7 +2565,7 @@ def main(argv=None) -> int:
             if catalogue is not None and len(left) >= 10:
                 hits = confront(left, catalogue)
                 v = verdict(hits, terms=left)
-                best = [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]
+                best = _examples_by_entry(h for h in hits if h["differs_at"] is None and h["agree"] >= 20)
                 print(f"    looked up: {v}" + "".join(f"; {h['a']} agrees on all {h['agree']} terms compared" for h in best))
         return 0
     if a.cmd == "loda":
@@ -2595,7 +2605,7 @@ def main(argv=None) -> int:
                 hits = confront(terms, catalogue)
                 v = verdict(hits, terms=terms)
                 print(f"verdict: {v}")
-                for h in [h for h in hits if h["differs_at"] is None and h["agree"] >= 20][:3]:
+                for h in _examples_by_entry(h for h in hits if h["differs_at"] is None and h["agree"] >= 20):
                     print(f"  {h['a']} agrees on all {h['agree']} terms compared: {names.get(h['a'], '')[:66]}")
         return 0
     if a.cmd == "scene":
@@ -2652,13 +2662,13 @@ def main(argv=None) -> int:
             if v == "CONSTANT":
                 print(f"           every one of the {len(terms)} terms is {terms[0]}: the rule says nothing in this base")
             elif v == "AGREES":
-                for h in [h for h in strong if not h.get("tied")][:3]:
+                for h in _examples_by_entry(h for h in strong if not h.get("tied")):
                     print(f"           {h['a']} agrees on all {h['agree']} terms compared"
                           + f" (rule term {h['skip'] + 1}, catalogue term {h['at'] + 1})"
                           + (" against its long list" if h["source"] == "long" else " against its listed terms")
                           + f": {names.get(h['a'], '')[:66]}")
             elif v == "TIED":
-                for h in strong[:3]:
+                for h in _examples_by_entry(strong):
                     other, part = h["tied"][0]
                     print(f"           {h['a']} matches this rule on all {h['agree']} terms compared, and matches "
                           f"'{other}' at an admitted placement. The generated rules differ at term {part}{hint}"
