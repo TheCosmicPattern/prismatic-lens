@@ -281,6 +281,12 @@ annihilates every other, and each applied twice is `m` times itself.
 divides `j` and 0 otherwise; the other two are the orthogonality of the same
 sums. [engine selftest, every period up to 36]
 
+**3.1a. Evaluate the channels from the shared phase sums.** For each divisor $e\mid m$, define $F_e(r)=\sum_{j\equiv r\pmod e}a_j$ over the actual $m$ occurrences. Substitute the integer Ramanujan formula into $C_d(o)$ and combine precisely those contributions whose shifts are divisible by $e$:
+
+$$C_d(o)=\sum_{e\mid d}e\,\mu(d/e)F_e(o\bmod e).$$
+
+The summands on the right are the very same phase sums for every origin and every compatible channel. It follows that $C_d$ has period dividing $d$, and evaluating every origin directly repeats work the arithmetic has already resolved. The implementation folds each divisor once, evaluates each channel on only its $d$ origins, and expands those values only when the full occurrence-indexed output is requested. No division or rounding is introduced; signed values and repeated subperiods satisfy the same identity.
+
 **3.2. Silence is divisibility.** Channel `d` is zero at every origin exactly
 when `Phi_d(x)` divides `A(x) = a_0 + a_1 x + ... + a_(m-1) x^(m-1)`, and then
 the quotient has integer coefficients.
@@ -434,6 +440,14 @@ return after `m` steps. The rank of channel `d` on the items is
 of `Phi_e` over `e` dividing `L`, each occurring once with dimension
 `phi(e)`. ∎ [engine selftest: against the trace of the channel, six cycle
 types]
+
+The scaled channel reading also respects the actual cycle lengths: on a cycle of length $L\mid m$, the $m$-step channel is zero when $d\nmid L$; otherwise it is $m/L$ times the $L$-step channel. Indeed each primitive $d$-th root $z$ contributes the geometric sum $\sum_{j=0}^{m/L-1}z^{Lj}$, which is zero unless $z^L=1$, in which case it is $m/L$. The common return is therefore unnecessary for evaluating the local channels; it supplies only their common scale.
+
+**3.8. The actual ambiguity of a digit window is a quotient reading.** For the attained remainder $r$ at any occurrence of the expansion, chaining the long-division equations over $w$ displayed digits gives
+
+$$b^w r=nD_w+r',\qquad 0\le r'<n,\qquad D_w=\lfloor b^w r/n\rfloor.$$
+
+Thus two occurrences share their $w$-digit reading exactly when they share that integer $D_w$ (leading zeroes are included in the stated width). If $N_w(q)$ counts the attained remainders in each quotient cell, the exact ordered unresolved-occurrence count is $\sum_q N_w(q)(N_w(q)-1)$. Each successive quotient refines those cells. When $b^w\ge n$, distinct integer remainders cannot share a quotient, so the computation terminates without enumerating every possible window or constructing the large entire repetend. The least *positive* width is the existing interface convention; a singleton occurrence already needs no distinguishing reading. Literal cyclic digit windows independently verify the quotient formula.
 
 ## 4. A theorem that is not ours
 

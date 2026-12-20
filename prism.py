@@ -161,14 +161,26 @@ def digits(value: int, base: int, width: int) -> list[int]:
 # the scene of one expansion
 # --------------------------------------------------------------------------- #
 
-def scene(b: int, n: int) -> dict:
-    """Everything this program says about 1/n in base b. Raises ValueError if
-    b and n share a factor: then the expansion does not purely repeat."""
+def _expansion_orbit(b: int, n: int) -> tuple[list[int], list[int]]:
+    """Actual remainders and displayed digits of the purely repeating expansion."""
     if b < 2 or n < 2:
         raise ValueError(f"need a base of at least 2 and a modulus of at least 2 (got base {b}, modulus {n})")
-    m = order(b, n)
-    if m == 0:
+    if gcd(b, n) != 1:
         raise ValueError(f"{b} and {n} share a factor: 1/{n} does not purely repeat in base {b}")
+    orbit, dg = [], []
+    r = 1
+    while True:
+        orbit.append(r)
+        digit, r = divmod(b * r, n)
+        dg.append(digit)
+        if r == 1:
+            return orbit, dg
+
+
+def scene(b: int, n: int) -> dict:
+    """Purely repeating 1/n in base b: exact orbit, digit block and integer spectrum."""
+    orbit, dg = _expansion_orbit(b, n)
+    m = len(orbit)
     whole = b ** m - 1
     rep = whole // n
     spectrum = [(d, cyclotomic(d, b)) for d in divisors(m)]
@@ -176,11 +188,10 @@ def scene(b: int, n: int) -> dict:
     for _, v in spectrum:
         product *= v
     half = m % 2 == 0 and pow(b, m // 2, n) == n - 1
-    dg = digits(rep, b, m)
     return {
         "base": b, "modulus": n, "period": m,
         "repetend": rep, "digits": dg,
-        "orbit": [pow(b, i, n) for i in range(m)],
+        "orbit": orbit,
         "spectrum": spectrum, "spectrum_product_is_whole": product == whole,
         "carries_modulus": [d for d, v in spectrum if gcd(v, n) > 1],
         "half_turn_is_complement": half,
@@ -196,21 +207,33 @@ def channel_coefficients(d: int, m: int) -> list[int]:
     return [sum(e * mobius(d // e) for e in divisors(gcd(d, k) or d)) for k in range(m)]
 
 
-def prism(values: list[int]) -> dict[int, list[int]]:
-    """Resolve one period of values through every channel, taking every
-    position as origin in turn. Returns {d: [channel d at origin 0, 1, ...]}
-    for each divisor d of the period.
+def _fold(values: list[int], e: int) -> list[int]:
+    sums = [0] * e
+    for j, value in enumerate(values):
+        sums[j % e] += value
+    return sums
 
-    Nothing is divided: the channels sum to (period) x (the value at the
-    origin), each is annihilated by every other, and applying one twice gives
-    (period) x itself. So what each channel holds can be compared with the
-    others at one common scale, with no rounding and no phase."""
+
+def _channel_periods(values: list[int]) -> dict[int, list[int]]:
+    """C_d(o) = sum_{e|d} e*mu(d/e)*F_e(o mod e), F_e the attained phase sums."""
     m = len(values)
+    if not m:
+        raise ValueError("a period must contain at least one occurrence")
+    folds = {e: _fold(values, e) for e in divisors(m)}
     out = {}
-    for d in divisors(m):
-        c = channel_coefficients(d, m)
-        out[d] = [sum(c[k] * values[(o + k) % m] for k in range(m)) for o in range(m)]
+    for d in folds:
+        terms = [(e, e * mobius(d // e), folds[e]) for e in divisors(d)]
+        out[d] = [sum(weight * row[o % e] for e, weight, row in terms if weight)
+                  for o in range(d)]
     return out
+
+
+def prism(values: list[int]) -> dict[int, list[int]]:
+    """Exact integer channels at every origin of one nonempty period.
+    Their sum is m times the original reading; they mutually annihilate.
+    Channel d has period dividing d, so compute it once on those d origins."""
+    m = len(values)
+    return {d: row * (m // d) for d, row in _channel_periods(values).items()}
 
 
 def totient(d: int) -> int:
@@ -228,9 +251,7 @@ def silent(values: list[int], d: int) -> bool:
     tested without building Phi_d: fold the period onto d positions, then for
     each prime p dividing d subtract the copy shifted by d/p. What is left is
     zero exactly when Phi_d divides. Cost: the period, plus d per prime."""
-    s = [0] * d
-    for k, v in enumerate(values):
-        s[k % d] += v
+    s = _fold(values, d)
     for p in factor(d):
         step = d // p
         s = [s[(j - step) % d] - s[j] for j in range(d)]
@@ -281,20 +302,24 @@ def harmonics(b: int, n: int) -> list[dict]:
     Phi_d(b) divides the block and is written in the digits without carrying.
     A sounding channel means that factor, if the block has it, arrives only
     through carrying."""
-    s = scene(b, n)
-    m, dg = s["period"], s["digits"]
+    return _harmonics(scene(b, n))
+
+
+def _harmonics(s: dict) -> list[dict]:
+    periods = _channel_periods(s["digits"])
     rows = []
     for d, value in s["spectrum"]:
-        c = channel_coefficients(d, d)
-        rows.append({"d": d, "phi": value, "holds_modulus": gcd(value, n) > 1,
+        rows.append({"d": d, "phi": value, "holds_modulus": gcd(value, s["modulus"]) > 1,
                      "divides_block": s["repetend"] % value == 0,
-                     "channel": sum(c[k % d] * dg[k] for k in range(m)),
-                     "silent": silent(dg, d)})
+                     "channel": periods[d][0],
+                     "silent": not any(periods[d])})
     return rows
 
 
 def cycle_lengths(move: dict) -> list[int]:
     """Lengths of the cycles of a permutation given as {item: where it goes}."""
+    if set(move.values()) != set(move):
+        raise ValueError("cycle lengths require a permutation of the supplied items")
     seen, out = set(), []
     for x in move:
         length = 0
@@ -313,6 +338,8 @@ def signature(lengths: list[int], m: int) -> dict[int, int]:
     cycle of length L carries channel d exactly when d divides L, and then
     carries totient(d) of it; so the rank is totient(d) times the number of
     cycles whose length d divides. The ranks sum to the number of items."""
+    if m < 1 or any(L < 1 or m % L for L in lengths):
+        raise ValueError("the declared return must be a positive multiple of every cycle length")
     return {d: totient(d) * sum(1 for L in lengths if L % d == 0) for d in divisors(m)}
 
 
@@ -327,16 +354,22 @@ def separation_profile(b: int, n: int) -> dict:
     U_w + E_w = m(m - 1) and every newly separated pair transfers one-for-one
     from U to E (`Delta E = -Delta U`). `total_ties` is the sum of U_w across
     all widths until U_w = 0."""
-    s = scene(b, n)
-    m, dg = s["period"], s["digits"]
+    orbit, _ = _expansion_orbit(b, n)
+    return _separation_profile(b, n, orbit)
+
+
+def _separation_profile(b: int, n: int, orbit: list[int]) -> dict:
+    m = len(orbit)
     total_pairs = m * (m - 1)
     ties_by_width: list[int] = []
     excluded_by_width: list[int] = []
     distinct_by_width: list[int] = []
-    for w in range(1, m + 1):
-        counts: dict[tuple[int, ...], int] = {}
-        for i in range(m):
-            key = tuple(dg[(i + j) % m] for j in range(w))
+    scale = 1
+    while True:
+        scale *= b
+        counts: dict[int, int] = {}
+        for r in orbit:
+            key = scale * r // n
             counts[key] = counts.get(key, 0) + 1
         u = sum(c * (c - 1) for c in counts.values())
         ties_by_width.append(u)
@@ -376,13 +409,16 @@ def alignments(b: int, n: int) -> dict:
       steps       each long-division step b * r = digit * n + next r: what
                   is seen, what it accounts for, and what is carried
     """
-    s = scene(b, n)
+    return _alignments(scene(b, n))
+
+
+def _alignments(s: dict) -> dict:
+    b, n = s["base"], s["modulus"]
     m, dg, orb = s["period"], s["digits"], s["orbit"]
     tableau: dict[int, int] = {}
     for d in dg:
         tableau[d] = tableau.get(d, 0) + 1
-    separation = next(w for w in range(1, m + 1)
-                      if len({tuple(dg[(i + j) % m] for j in range(w)) for i in range(m)}) == m)
+    profile = _separation_profile(b, n, orb)
     blocks = []
     for width in divisors(m)[:-1]:
         total = 0
@@ -396,8 +432,8 @@ def alignments(b: int, n: int) -> dict:
     return {
         "tableau": dict(sorted(tableau.items())),
         "excluded": [d for d in range(b) if d not in tableau],
-        "ties": sum(c * (c - 1) for c in tableau.values()),
-        "separation": separation,
+        "ties": profile["ties_by_width"][0],
+        "separation": profile["separation"],
         "blocks": blocks,
         "steps": [(orb[i], dg[i], orb[(i + 1) % m]) for i in range(m)],
         "steps_recompose": all(b * orb[i] == dg[i] * n + orb[(i + 1) % m] for i in range(m)),
@@ -426,7 +462,7 @@ def show_scene(s: dict) -> str:
                  f"complement of the first; each pair of digits sums to {b - 1}: {s['halves_sum_to_all_top_digits']}")
     else:
         L.append(f"  complement  -1 is not a power of {b} modulo {n}: the block has no complementary halves")
-    a = alignments(b, n)
+    a = _alignments(s)
     L.append("  tableau     " + "  ".join(f"{d}x{c}" for d, c in a["tableau"].items())
              + f"   (digit x times seen; {a['ties']} ordered pairs of positions share a digit)")
     L.append("  excluded    " + (" ".join(map(str, a["excluded"])) if a["excluded"] else "none")
@@ -444,7 +480,7 @@ def show_scene(s: dict) -> str:
             L.append(f"  prism       channel {d}: {shown}{note}")
         L.append(f"              the channels sum, at each position, to {s['period']} x its digit")
     L.append("  two sides   divisor | number side: Phi_d(base) | digit side: channel d at the first position")
-    for h in harmonics(b, n):
+    for h in _harmonics(s):
         d = h["d"]
         if h["silent"] and d > 1:
             q = written_in_digits(s["digits"], d) if m <= 60 else None
@@ -1852,6 +1888,15 @@ def selftest() -> int:
             ok_orth &= all(not any(_conv(cs[d], cs[e], m)) for e in cs if e != d)
     expect("for every period up to 36: the channels sum to (period) x identity, each annihilates every other, "
            "and each applied twice is (period) x itself", ok_sum and ok_orth and ok_idem)
+    # Compare the new folded evaluation with the original direct convolution
+    # on signed values, repeated subperiods and non-decimal data.
+    expect("folded channels agree at every origin with direct Ramanujan convolution",
+           all(prism(values) == {
+               d: [sum(c[k] * values[(o + k) % m] for k in range(m)) for o in range(m)]
+               for d in divisors(m) for c in [channel_coefficients(d, m)]}
+               for m in range(1, 49)
+               for values in ([((j*j + 5*j + 3) % 17) - 8 for j in range(m)],
+                              [(-1)**j for j in range(m)], [0] * m)))
     p7 = prism(scene(10, 7)["digits"])
     expect("the digits 1 4 2 8 5 7 through the prism: channel 1 is 27 at every origin, channel 2 is -11, 11 alternating, "
            "channel 3 is silent, channel 6 is -10 -14 -4 10 14 4",
@@ -1980,6 +2025,23 @@ def selftest() -> int:
     a101 = alignments(10, 101)
     expect("twin: 1/101 = 0.(0099) needs two digits to tell positions apart, and four ordered pairs of positions share a digit",
            a101["separation"] == 2 and a101["ties"] == 4 and a101["excluded"] == [1, 2, 3, 4, 5, 6, 7, 8])
+    def direct_windows(s):
+        m, dg = s["period"], s["digits"]
+        out = []
+        for w in range(1, m + 1):
+            counts = {}
+            for i in range(m):
+                k = tuple(dg[(i+j) % m] for j in range(w))
+                counts[k] = counts.get(k, 0) + 1
+            out.append(sum(c*(c-1) for c in counts.values()))
+            if out[-1] == 0:
+                return out
+        return out
+
+    expect("every window ambiguity count equals independent literal digit observation",
+           all(separation_profile(b, n)["ties_by_width"] == direct_windows(scene(b, n))
+               and scene(b, n)["digits"] == digits(scene(b, n)["repetend"], b, order(b, n))
+               for b, n in small))
     sp7, sp101, sp999, sp1001 = (separation_profile(10, n) for n in (7, 101, 999, 1001))
     expect("separation profile tracks unresolved ties U_w across widths with U_w + E_w = m(m-1) at every step: "
            "1/7 is [0], 1/101 is [4, 0], 1/1001 is [12, 4, 0] (sum 16)",
