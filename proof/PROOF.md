@@ -54,6 +54,12 @@ for q in range(2,20):
  Compare [the changing-carrier return](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#source-arity-and-retained-return): preserving an endpoint or a norm need not preserve intermediate dynamics.
 
 
+### Several base words, one actual initial mark
+
+For any finite collection of base words with actual products $P_i$, a common denominator $q$ and the **same** admitted initial mark $r$ must satisfy all exact endpoint relations $P_i r=qD_i+s_i$, where $0\le s_i<q$. If only $s_i$ are supplied, choose any simultaneous solution $r^*$ if one exists. Subtracting all equations shows that the rival differences $\delta$ satisfy $q\mid P_i\delta$ for every $i$. Bézout for $g=\gcd(q,P_1,\ldots,P_m)$ makes this equivalent to $q\mid g\delta$, since all $P_i$ are divisible by $g$. The complete candidate set is therefore the admitted initial marks satisfying $r=r^*+(q/g)k$ with integer $k$. On all $q$ canonical marks there are $g$; arbitrary restrictions on initial marks need not admit that many. If a particular quotient $D_i$ is supplied, keep its exact equation; because $P_i>0$ it determines a candidate initial mark, which must satisfy the other equations. A quotient for one word does not itself supply the others' intermediate digits.
+
+At $q=12$, products 4 and 6 with zero endpoints admit exactly initial marks 0 and 6. The first word alone admits 0, 3, 6, 9; the second alone admits 0, 2, 4, 6, 8, 10. An exact quotient of 2 at product 4 selects 6, whereas a quotient of 1 selects 3 and is incompatible with the other observed endpoint. This is the simultaneous native relation, not an assumption that differing base paths or initial marks are interchangeable. It complements the [nonuniform trace fibres](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#when-differences-and-traces-retain-nonuniform-freedom).
+
 ## 1. The five identities, and where each holds
 
 At `r = 3` the number `10^6 - 1 = 999999` splits as `9 x 11 x 111 x 91`, and
