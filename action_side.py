@@ -30,6 +30,7 @@ Standard library only. Everything here is finite and exhaustive: no sampling.
 """
 from __future__ import annotations
 
+import argparse
 import sys
 from itertools import combinations, permutations, product
 from pathlib import Path
@@ -645,6 +646,8 @@ def selftest() -> int:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["selftest"]:
+    parser = argparse.ArgumentParser(description="Display the action table or run its checks.")
+    parser.add_argument("command", nargs="?", choices=["selftest"], help="run the verification suite")
+    if parser.parse_args().command == "selftest":
         sys.exit(selftest())
     show()

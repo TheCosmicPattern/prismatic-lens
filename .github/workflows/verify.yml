@@ -32,6 +32,11 @@ jobs:
         run: |
           python3 -I action_side.py selftest
           python3 -I action_side.py
+          python3 -I action_side.py --help
+          status=0
+          python3 -I action_side.py selftset 2>"$RUNNER_TEMP/argument-error.txt" || status=$?
+          test "$status" -eq 2
+          grep -F "invalid choice" "$RUNNER_TEMP/argument-error.txt"
       - name: No check is a bare assertion, so the same three hold under -O
         run: |
           python3 -O prism.py selftest
