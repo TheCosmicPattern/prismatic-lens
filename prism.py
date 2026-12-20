@@ -29,8 +29,8 @@ integer sequences and compares each with a copy of the OEIS that you supply.
 Standard library only. No OEIS data is in this repository and none may be
 added: it is governed by the OEIS End-User License. Download stripped.gz and
 names.gz from oeis.org yourself and pass their paths. `--fetch` asks oeis.org
-for a sequence's long term list, one request per sequence, and keeps it in
-the folder you name; without it nothing here touches the network.
+for a candidate's long term list when the local evidence runs out. A later
+scan reuses the downloaded terms from the cache directory you name.
 
 WHAT "ABSENT" MEANS. That in the copy searched no catalogued sequence was
 found to be this one. It does not mean the sequence is new. The copy has a
@@ -784,27 +784,35 @@ def _read_bfile(path: str) -> list[int]:
 
 
 def fetched_terms(a: str, cache: str, pause: float = 1.0) -> list[int] | None:
-    """The long term list of one catalogued sequence, fetched from oeis.org
-    (https://oeis.org/Axxxxxx/bxxxxxx.txt; the site serves one for every
-    sequence) and kept in `cache`, a folder outside this repository. One
-    request per sequence, ever; a pause after each. Nothing is sent but the
-    A-number. Returns None if the site cannot be reached."""
+    """Use cached terms, or fetch a b-file. An unavailable list leaves the
+    listed-term comparison intact and permits a later scan to retry."""
+    from http.client import IncompleteRead
+    import tempfile
     import time
     import urllib.request
     path = os.path.join(cache, "b" + a[1:] + ".txt")
-    if not os.path.isfile(path):
-        try:
-            req = urllib.request.Request(f"https://oeis.org/{a}/b{a[1:]}.txt",
-                                         headers={"User-Agent": "prismatic-lens sequence comparison"})
-            with urllib.request.urlopen(req, timeout=30) as reply:
-                data = reply.read()
-        except OSError:
-            return None
-        os.makedirs(cache, exist_ok=True)
-        with open(path, "wb") as fh:
-            fh.write(data)
+    if os.path.isfile(path):
+        terms = _read_bfile(path)
+        if terms:
+            return terms
+    req = urllib.request.Request(f"https://oeis.org/{a}/b{a[1:]}.txt",
+                                 headers={"User-Agent": "prismatic-lens sequence comparison"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as reply:
+            data = reply.read()
+    except (OSError, IncompleteRead):
+        return None
+    finally:
         time.sleep(pause)
-    return _read_bfile(path)
+    os.makedirs(cache, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as scratch:
+        candidate = os.path.join(scratch, "response")
+        with open(candidate, "wb") as fh:
+            fh.write(data)
+        terms = _read_bfile(candidate)
+        if terms:
+            os.replace(candidate, path)
+        return terms or None
 
 
 def residual(xs: list[int], ys: list[int]) -> tuple[list[int], list[int]]:
@@ -2220,7 +2228,17 @@ def selftest() -> int:
            and not fold_form_reverse_verify(sample_bytes, juncs, facc ^ 1)
            and (len(juncs) < 2 or not fold_form_reverse_verify(sample_bytes, skipped, facc)))
 
+    import io
     import tempfile
+    from http.client import IncompleteRead
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as cache, patch("urllib.request.urlopen") as fetch, patch("time.sleep") as wait:
+        fetch.side_effect = [OSError("offline"), IncompleteRead(b"0 8", 12),
+                             io.BytesIO(b"# no terms\n"), io.BytesIO(b"0 8\n1 13\n2 21\n")]
+        attempts = [fetched_terms("A000000", cache) for _ in range(5)]
+        expect("an unavailable or interrupted b-file can be retried; a usable list is reused",
+               attempts == [None, None, None, [8, 13, 21], [8, 13, 21]]
+               and fetch.call_count == wait.call_count == 4)
     with tempfile.TemporaryDirectory() as tmpdir:
         idx_big = build_index(cat3, bits=12)
         idx_path = os.path.join(tmpdir, "test.pidx")
@@ -2548,8 +2566,8 @@ def main(argv=None) -> int:
     hint = "" if use_long else "; pass --fetch or --entries to compare against long term lists"
     n_terms = a.terms or (150 if use_long else 45)
     print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}; "
-          + ("where a candidate's listed terms run out while still matching, its long term list is used"
-             + (" (fetched from oeis.org, one request per sequence, kept in " + a.fetch + ")" if a.fetch else "")
+          + ("a candidate still matching at the end of its listed terms can use an available longer list"
+             + (" (OEIS download cache: " + a.fetch + ")" if a.fetch else "")
              if use_long else
              "no --fetch or --entries given, so each candidate is compared against its few dozen listed terms only"))
     print(f"terms generated per rule and base: up to {n_terms}; a verdict of AGREES needs {a.enough} matching terms")
