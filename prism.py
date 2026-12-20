@@ -1229,51 +1229,57 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
     which list was used, and `theirs_at` what their term was at the first
     disagreement.
     """
-    out: dict[str, dict] = {}
+    hits = []
+    extensions = {}
     for skip in skips:
         run = terms[skip:skip + probe]
         if len(run) < probe:
             break
         needle = "," + ",".join(map(str, run)) + ","
         for a, row in catalogue:
-            if a in out or needle not in row:
+            if needle not in row:
                 continue
             theirs = [int(x) for x in row.strip(",").split(",") if x.lstrip("-").isdigit()]
-            source = "listed"
-
-            def lay(theirs):
-                at = next(i for i in range(len(theirs) - probe + 1) if theirs[i:i + probe] == run)
-                agree, differs, theirs_at = 0, None, None
-                for j in range(min(len(terms) - skip, len(theirs) - at)):
-                    if terms[skip + j] != theirs[at + j]:
-                        differs, theirs_at = skip + j, theirs[at + j]
-                        break
+            for at in range(len(theirs) - probe + 1):
+                if theirs[at:at + probe] != run:
+                    continue
+                observed = theirs
+                source = "listed"
+                overlap = min(len(terms) - skip, len(observed) - at)
+                agree = probe
+                while agree < overlap and terms[skip + agree] == observed[at + agree]:
                     agree += 1
-                return at, agree, differs, theirs_at
-            at, agree, differs, theirs_at = lay(theirs)
-            # The long list is asked for only where the listed terms ran out while still matching and the
-            # match could count: that is the one place more of their terms can change the verdict.
-            if extend and differs is None and (at <= 3 or agree >= 20) and len(terms) - skip > agree:
-                longer = extend(a)
-                if longer and len(longer) > len(theirs):
-                    # The stripped catalogue gives values without absolute indices.
-                    # Keep only extra terms agreed by every placement of its full row.
-                    width = len(theirs)
-                    starts = [i for i in range(len(longer) - width + 1)
-                              if longer[i:i + width] == theirs]
-                    if starts:
-                        stop = min(len(longer) - starts[-1], at + len(terms) - skip)
-                        for j in range(width, stop):
-                            term = longer[starts[0] + j]
-                            if any(longer[i + j] != term for i in starts):
-                                break
-                            theirs.append(term)
-                        if len(theirs) > width:
-                            source = "long"
-                            at, agree, differs, theirs_at = lay(theirs)
-            out[a] = {"a": a, "skip": skip, "at": at, "agree": agree, "differs_at": differs, "theirs_at": theirs_at,
-                      "overlap": min(len(terms) - skip, len(theirs) - at), "source": source}
-    return sorted(out.values(), key=lambda h: (h["differs_at"] is not None, -h["agree"]))
+                if extend and agree == overlap < len(terms) - skip and (at <= 3 or agree >= 20):
+                    if a not in extensions:
+                        extensions[a] = _shared_extension(theirs, extend(a), len(terms))
+                    if len(extensions[a]) > len(theirs):
+                        observed = extensions[a]
+                        source = "long"
+                        overlap = min(len(terms) - skip, len(observed) - at)
+                        while agree < overlap and terms[skip + agree] == observed[at + agree]:
+                            agree += 1
+                differs = agree < overlap
+                hits.append({"a": a, "skip": skip, "at": at, "agree": agree,
+                             "differs_at": skip + agree if differs else None,
+                             "theirs_at": observed[at + agree] if differs else None,
+                             "overlap": overlap, "source": source})
+    return sorted(hits, key=lambda h: (h["differs_at"] is not None, -h["agree"]))
+
+
+def _shared_extension(listed, longer, extra_limit):
+    """Terms after the full catalogue row that agree at every placement."""
+    width = len(listed)
+    if not longer or len(longer) <= width:
+        return listed
+    starts = [i for i in range(len(longer) - width + 1) if longer[i:i + width] == listed]
+    result = listed.copy()
+    if starts:
+        for j in range(width, min(len(longer) - starts[-1], width + extra_limit)):
+            term = longer[starts[0] + j]
+            if any(longer[i + j] != term for i in starts):
+                break
+            result.append(term)
+    return result
 
 
 def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, slack: int = 3) -> str:
@@ -1345,13 +1351,13 @@ def mark_ties(per_rule: dict[str, tuple[list[int], list[dict]]], enough: int = 2
     claims: dict[str, list[tuple[str, dict]]] = {}
     for rule, (_, hits) in per_rule.items():
         for h in hits:
-            if h["differs_at"] is None and h["agree"] >= enough:
+            if h["differs_at"] is None and h["agree"] >= enough and not says_little(per_rule[rule][0], h["skip"], h["agree"]):
                 claims.setdefault(h["a"], []).append((rule, h))
     for claimed in claims.values():
         for rule, h in claimed:
             mine = per_rule[rule][0]
             others = []
-            for rule2, _ in claimed:
+            for rule2 in dict.fromkeys(r for r, _ in claimed):
                 theirs = per_rule[rule2][0]
                 part = next((i for i in range(min(len(mine), len(theirs))) if mine[i] != theirs[i]), None)
                 if rule2 != rule and part is not None:
@@ -2136,7 +2142,7 @@ def selftest() -> int:
             ("A900011", ",3,5,7,9,11,13,15,17,19,21,23,99,"),
             ("A900012", ",1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,")]
     ours = [1] + list(range(3, 60, 2))
-    hits = {h["a"]: h for h in confront(ours, cat2, probe=8)}
+    hits = {h["a"]: h for h in confront(ours, cat2, probe=8) if h["skip"] == 1 and h["at"] == 0}
     expect("a sequence that starts one term later than ours is still found, and agrees throughout",
            hits["A900010"]["skip"] == 1 and hits["A900010"]["differs_at"] is None
            and hits["A900010"]["agree"] == 29)
@@ -2163,6 +2169,10 @@ def selftest() -> int:
     listed_run = [4, 7, 11, 16]
     trial = listed_run + [22, 29]
     alternative = listed_run + [22, 30]
+    repeated = confront(listed_run, [("A000000", ",4,7,99,4,7,11,16,")], probe=2, skips=(0,))
+    expect("one catalogue entry has a disagreement at its first probe and a complete match at its second",
+           [(h["at"], h["agree"], h["differs_at"]) for h in repeated] == [(3, 4, None), (0, 2, 2)]
+           and verdict(repeated, terms=listed_run) == "UNDECIDED")
     def extended_hit(long_list):
         return confront(trial, [("A000000", ",4,7,11,16,")], probe=2, skips=(0,),
                         extend=lambda _: long_list)[0]
@@ -2644,22 +2654,23 @@ def main(argv=None) -> int:
             elif v == "AGREES":
                 for h in [h for h in strong if not h.get("tied")][:3]:
                     print(f"           {h['a']} agrees on all {h['agree']} terms compared"
-                          + (f" (from our term {h['skip'] + 1})" if h["skip"] else "")
+                          + f" (rule term {h['skip'] + 1}, catalogue term {h['at'] + 1})"
                           + (" against its long list" if h["source"] == "long" else " against its listed terms")
                           + f": {names.get(h['a'], '')[:66]}")
             elif v == "TIED":
                 for h in strong[:3]:
                     other, part = h["tied"][0]
                     print(f"           {h['a']} matches this rule on all {h['agree']} terms compared, and matches "
-                          f"'{other}' as well, which parts from this rule at term {part}. Its terms end before that, "
-                          f"so they cannot say which of the two it is{hint}"
+                          f"'{other}' at an admitted placement. The generated rules differ at term {part}{hint}"
                           + f": {names.get(h['a'], '')[:50]}")
             elif v == "UNDECIDED":
                 cand = [h for h in same if h["at"] <= 3]
                 best = cand[0]
-                print(f"           {len(cand)} catalogued sequence(s) line up with ours from their start and match as far "
-                      f"as their own terms go, the longest for {best['agree']} terms ({best['a']}: "
-                      f"{names.get(best['a'], '')[:50]}): fewer than {a.enough}, so nothing is decided{hint}")
+                why = (f"fewer than {a.enough} terms" if best["agree"] < a.enough
+                       else "the matching values repeat too often to identify the rule")
+                print(f"           {len(cand)} matching placements in {len({h['a'] for h in cand})} sequence(s). "
+                      f"Longest: {best['a']}, {best['agree']} terms from rule term {best['skip'] + 1} "
+                      f"and catalogue term {best['at'] + 1}; {why}{hint}")
             elif v == "TOO_FEW_TERMS":
                 print(f"           the rule gives {len(terms)} term(s) for this base below its search cap: "
                       f"nothing to look up")
@@ -2669,13 +2680,12 @@ def main(argv=None) -> int:
                     print(f"           no catalogued sequence contains {a.probe} consecutive terms of it, "
                           f"starting from any of its first four")
                 if near is not None:
-                    print(f"           {len(lined)} catalogued sequence(s) line up with ours from their start and every "
-                          f"one goes on to differ. The longest agreement is {near['agree']} terms: {near['a']}, "
+                    print(f"           {len(lined)} placements near the start differ. "
+                          f"The longest agreement is {near['agree']} terms: {near['a']}, "
                           f"where our term {near['differs_at'] + 1} is {terms[near['differs_at']]} and its is "
                           f"{near['theirs_at']}: {names.get(near['a'], '')[:50]}")
                 if tails:
-                    print(f"           {tails} other(s) hold our opening run only deep inside their own terms, "
-                          f"so none of them is this sequence from its start")
+                    print(f"           {tails} placements start beyond the catalogue's first four terms.")
     print("\n" + ", ".join(f"{k} {v}" for k, v in sorted(tally.items())))
     if absent:
         first: dict[tuple, tuple[str, int]] = {}

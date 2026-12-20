@@ -37,6 +37,8 @@ The cross-incidence check compares the actual triples in its matrix with the two
 
 ## The sequences
 
+A probe can occur twice in the short catalogue row itself. For the rule terms `4, 7, 11, 16` and the row `4, 7, 99, 4, 7, 11, 16`, the probe `4, 7` has two starts within the first four places. One comparison fails at 99. The other agrees on all four available terms. This case returns `UNDECIDED` at the usual 20-term threshold. Taking the first occurrence reported `ABSENT`. The scan counts placements and catalogue entries separately.
+
 The current self-test checks how a longer list extends the printed catalogue row. An earlier occurrence of `4, 7, 99` once turned the verified prefix `4, 7, 11, 16` into a reported disagreement at 11. The complete row now identifies eligible placements. Where two placements continue with 22 and then diverge, both orders extend the comparison by exactly one term. The file test admits consecutive negative indices and rejects a gap, a duplicate, a reversal and nonnumeric indices. These are synthetic cases. The three dated catalogue runs below retain their original results.
 
 | claim | command | by hand |

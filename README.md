@@ -110,7 +110,7 @@ Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), with
 
 ### How a verdict is reached, and why
 
-A catalogue match must line up within three terms of the rule's start; a match only at a distant tail is not an identification. Agreement is weighted by how rare each matched value is among the rule's own terms. A constant rule is reported as constant, not searched. When one entry agrees with distinct rules whose own lists diverge, the scan reports a tie until further terms distinguish them.
+The scan tries probes beginning at each of the first four rule terms and compares every matching placement in the catalogue. A match at one of the first four catalogue terms can leave the result undecided even with little evidence. A later start needs enough informative matching terms to count toward agreement. The information calculation uses the frequencies of the matched values among the rule's own terms. Constant rules receive their own verdict. One catalogue entry can also agree with two rules that differ elsewhere, producing a tie. The [worked cases](CHECKED.md#the-sequences) show how a second placement or a longer list can change the answer.
 
 The first scan left 26 of 126 rules unsettled and one apparent agreement false. The [dated comparison record](CHECKED.md#the-sequences) gives the three passes, exact counts, catalogue editions, individual counterexamples, long-list requests and tests. The full comparison distinguishes the rules, not their entire possible mathematical equivalence.
 
