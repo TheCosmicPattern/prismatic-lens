@@ -60,7 +60,12 @@ with phi(1)=ord_1(b)=1. Indeed each gcd class gcd(r,x)=d is carried to the units
 
 This is an all-starting-value closure of the *add-and-reduce* system. The decreasing excess after each division, not the finite residue orbit alone, proves eventual arrival. For x=7,b=3 the two residue orbits are {1,2,3,4,5,6} and {7}, with track periods 6 and 2. It is an exact contrasting scene for [Collatz](https://github.com/TheCosmicPattern/collatz/blob/main/COLLATZ_COMBINED_CLOSURE.md): its odd step multiplies the actual value, and the same decreasing-excess argument no longer follows. The arithmetic of an attained return can therefore be supplied without pretending the two dynamics are conjugate.
 
-The account's [independent replay](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/tools/check_relational_returns.py) checks 3,682 such cycles and the basins of all positive starts through 3x for b=2..12, x=2..80 coprime to b. The proof is for arbitrary b,x and y, not extrapolation from those cases. No priority claim is made.
+For base 3 and increment 7, start at 7 instead of 1. Its track is
+`7 → 14 → 7`. In Python, `track_scene(7, 3, 7)["cycle"]` returns
+`[7, 14]`. The original `track(7, 3)` follows the six-step cycle from 1.
+The [account replay](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/tools/check_relational_returns.py#L109)
+also follows starts outside both cycles and compares their eventual cycles
+with the sets of integers predicted below.
 
 
 The orbit also determines **every cyclic integer**, not just the cycle length. For each representative $t\in\{1,\ldots,x\}$ let $d(t)$ be the unique integer in $[0,b-1]$ such that $t+d(t)x$ is divisible by $b$. Then the cycle of orbit $O$ consists exactly of
@@ -80,6 +85,20 @@ Normalize such a cycle by $h$. For any normalized state $z$, write $z+a=b^e z'$ 
 For $b=4,x=6$ we have $h=2,a=3$. The coprime cycles are $(1)$ and $(2,5)$ and $(3,6,9)$; only $(1)$ survives scaling by 2 since the other two cycles each contain an even state. Thus the only original cycle is the fixed value 2, while every other start either enters it or eventually adds 6 without division. For $b=4,x=2$, the coprime cycle $(1,2,3)$ contains 2, which cannot be scaled to a b-free state; there are no cycles at all, so every positive start eventually adds 2 forever. Common factors are therefore active conditions, not a nuisance to discard by selecting a base.
 
 This complements the [common-divisor law throughout positive odd-offset Collatz trajectories](https://github.com/TheCosmicPattern/collatz/blob/main/COLLATZ_COMBINED_CLOSURE.md#what-does-the-changing-common-divisor-discern-throughout-an-orbit): there the divisor can increase by powers of 3; here it can decrease at division, and the contraction or escape calculation actually closes the full trajectory classification. These are different operations with their own divisibility conditions.
+
+The prefix tells how a start reaches its cycle. For `track_scene(6, 4, 26)`
+the prefix is `[26]` and the cycle is `[2]`. Starting at 6 instead leaves
+the prefix `[6]` and an escape at 3. Every later sum is odd.
+
+The same replay takes each base from 2 through 12 and each increment from
+1 through 80. It follows individual additions and divisions from every
+positive start through $\max(3,b)x$, which includes every candidate cyclic
+integer. For coprime increments $x\ge2$ it finds all 3,682 predicted cycles.
+For increments sharing a factor with the base it finds 83 cycles. Through
+$3x$, 44,016 starts in those shared-factor cases escape. For each start in
+that range the replay independently jumps to the next divisible sum and
+checks which cycle it reaches or why further division is impossible.
+The argument above establishes the classification outside the tested range.
 
 ## What was already known, and what was not found
 

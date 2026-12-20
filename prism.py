@@ -1765,6 +1765,10 @@ def selftest() -> int:
            track_scene(6, 4, 2)["cycle"] == [2]
            and track_scene(6, 4, 1)["escape"] == 1
            and track_scene(2, 4, 2)["escape"] == 1)
+    expect("the approach to a cycle or to escape retains the actual starting values",
+           track_scene(6, 4, 26) == {"prefix": [26], "cycle": [2], "escape": None}
+           and track_scene(6, 4, 6) == {"prefix": [6], "cycle": [], "escape": 3}
+           and track_scene(7, 3, 7) == {"prefix": [], "cycle": [7, 14], "escape": None})
     all_tracks = True
     for b0 in range(2, 9):
         for x0 in range(1, 31):
