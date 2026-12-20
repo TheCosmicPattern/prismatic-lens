@@ -464,8 +464,10 @@ def fano_remainder_action() -> dict:
 
     lp = [{((k + d - 1) % 7) + 1 for d in (1, 2, 4)} for k in range(7)]
     lm = [{((k + d - 1) % 7) + 1 for d in (3, 5, 6)} for k in range(7)]
+    matrix_planes = {frozenset(map(frozenset, lines)) for lines in (lp, lm)}
     cross = [[len(lp[i] & lm[j]) for j in range(7)] for i in range(7)]
     cross_sq = [[sum(cross[i][k] * cross[j][k] for k in range(7)) for j in range(7)] for i in range(7)]
+    cross_t_sq = [[sum(cross[k][i] * cross[k][j] for k in range(7)) for j in range(7)] for i in range(7)]
     same_sq = [[len(lp[i] & lp[j]) for j in range(7)] for i in range(7)]
     return {
         "count": len(all_fanos),
@@ -475,6 +477,8 @@ def fano_remainder_action() -> dict:
         "t_swaps_cyclic": t_swaps_cyclic,
         "dbl_fixes_cyclic": dbl_fixes_cyclic,
         "cross_bbt": cross_sq,
+        "cross_btb": cross_t_sq,
+        "matrix_uses_cyclic_planes": matrix_planes == set(cyclic),
         "same_aat": same_sq,
     }
 
@@ -637,9 +641,12 @@ def selftest() -> int:
            and fano["cyclic_count"] == 2 and fano["t_swaps_cyclic"])
     expect("twin: doubling (x -> 2x mod 7, order 3) fixes both cyclic Fano planes instead of swapping them",
            fano["dbl_fixes_cyclic"])
-    expect("the 7x7 cross-incidence matrix B = A_+ A_-^T of the cyclic Fano pair obeys B B^T = 4I + 11J "
+    expect("the two line families used for the matrix are exactly the two shift-invariant planes on these labels",
+           fano["matrix_uses_cyclic_planes"])
+    expect("the 7x7 cross-incidence matrix B = A_+ A_-^T of the cyclic Fano pair obeys B B^T = B^T B = 4I + 11J "
            "(diagonal 15, off-diagonal 11), while same-side A_+ A_+^T = 2I + J (diagonal 3, off-diagonal 1)",
-           all(fano["cross_bbt"][i][j] == (15 if i == j else 11) for i in range(7) for j in range(7))
+           fano["cross_bbt"] == fano["cross_btb"]
+           and all(fano["cross_bbt"][i][j] == (15 if i == j else 11) for i in range(7) for j in range(7))
            and all(fano["same_aat"][i][j] == (3 if i == j else 1) for i in range(7) for j in range(7)))
     print("PASS  every statement holds and every twin fails as it should." if not bad else "FAIL  see BROKEN above.")
     return 1 if bad else 0

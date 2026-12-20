@@ -33,6 +33,8 @@ The original grammar passes both $r=2$ and $r=3$, while the prescribed alignment
 | `S_8` realization on the 30 extended `[8,4,4]` Hamming codes (28 transpositions = 28 alternating forms, inverse-seat law) and the 30 Fano planes under `x -> 3x (mod 7)` | `action_side.py selftest` | Exhaustive over all 40,320 permutations of `S_8`: 15 side-A codes + 15 side-B codes, opposite-side intersections `{8: 105, 2: 120}`, 35 `PG(3,2)` lines XORing to zero, 20,160 even matrices obeying `P(s^-1) = P(s)^-1`, 20,160 odd matrices obeying `P(s^-1) = P(s)^T` (twin `P(s^-1) = P(s)^-1` holds on only the 48 matrices of `O(4,2)`), and the 28 single transpositions equal to the 28 non-degenerate alternating forms (4 with `B^2 = I`). Exhaustive over all 30 Fano planes on `{1..7}`: orbits `[2, 2, 2, 6, 6, 6, 6]` (signature `7 : 7 : 8 : 8`), unique shift-invariant cyclic pair swapped by `x -> 3x (mod 7)` and fixed by the twin `x -> 2x (mod 7)`, with `B = A_+ A_-^T` obeying `B B^T = 4I + 11J` (twin `A_+ A_+^T = 2I + J`). |
 | The never-shown digits of 1/7 | `python3 prism.py selftest` | `9 − 3 = 6`, `9 − 0 = 9`; `9 − 1 = 8`, `9 − 4 = 5`, `9 − 2 = 7`. `6 × 142857 = 857142`. `9999 − 3069 = 6930`, and `6930 / 3069` is between 2 and 3. For 1/13 the block `076923` never shows 1, 4, 5, 8. |
 
+The cross-incidence check compares the actual triples in its matrix with the two planes fixed by the one-place cyclic shift. Swapping the labels 1 and 2 in both matrix inputs preserves every intersection size. It changes which triples participate and fails this comparison. On the original labels, taking inner products of either the rows or the columns yields diagonal 15 and off-diagonal 11.
+
 ## The sequences
 
 | claim | command | by hand |
