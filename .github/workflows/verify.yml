@@ -13,7 +13,7 @@ jobs:
     # Linux only. The macOS jobs were dropped on 2026-12-01: twice that day the host
     # never assigned them a machine and cancelled them after fifteen minutes, which
     # marked a run failed whose Linux jobs had passed. The code is standard-library
-    # Python; it is run on macOS by hand before every push (see CHECKED.md).
+    # Python. CHECKED.md records the separate local run on macOS.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -42,8 +42,12 @@ jobs:
           python3 -O prism.py selftest
           python3 -O verification/verify_lens.py
           python3 -O action_side.py selftest
-      - name: The front page's first example
-        run: python3 -I prism.py scene 10 7
+      - name: Compare the first worked example with its published output
+        run: |
+          awk '/^1\/7 in base 10$/ { example=1 } /^```$/ && example { exit } example { print }' README.md > "$RUNNER_TEMP/expected.txt"
+          test -s "$RUNNER_TEMP/expected.txt"
+          python3 -I prism.py scene 10 7 > "$RUNNER_TEMP/actual.txt"
+          diff -u "$RUNNER_TEMP/expected.txt" "$RUNNER_TEMP/actual.txt"
       - name: The front page's comparisons
         run: |
           python3 -I prism.py diverge alternating-sum class-number --base 10

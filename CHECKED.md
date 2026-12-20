@@ -81,4 +81,4 @@ The cross-incidence check compares the actual triples in its matrix with the two
 - The entries A179382 and A179787, and the two attributions quoted from them in `NOTE_reduction_tracks.md`, were read from the 17 October export when that note was written and could not be re-read in the read-as-published pass, the drive being detached.
 - The first version's two PDF builds of its TeX source were not opened; its TeX source was read.
 - Timing on any machine but this one.
-- macOS in continuous integration. Every push is run by hand on macOS (Python 3.9.6) first: the three commands of the front page must all exit 0 or nothing is committed. The hosted checks run on Linux only, on two Python versions; the hosted macOS jobs were dropped after the host twice failed to assign them a machine and marked passing runs failed.
+- The December 1 local run used macOS and Python 3.9.6. Hosted verification runs on Linux. The Python 3.12 and latest 3.x jobs compare the first README example with the command's output line by line. The Python 3.9 container runs the three self-checks. The earlier macOS jobs twice ended before a runner was assigned.

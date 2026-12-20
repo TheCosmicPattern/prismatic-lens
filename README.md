@@ -28,7 +28,13 @@ python3 prism.py scene 10 7
               Phi_6(10) = 91 = 7 * 13   <- carries the modulus
               product equals 10^6 - 1: True
   complement  10^3 = -1 (mod 7): the second half of the block is the complement of the first; each pair of digits sums to 9: True
-  [seven lines left out here: which digits occur, how the blocks add up, the division steps]
+  tableau     1x1  2x1  4x1  5x1  7x1  8x1   (digit x times seen; 0 ordered pairs of positions share a digit)
+  excluded    0 3 6 9   (digits that never occur)
+  separation  1 consecutive digit(s) tell every position apart
+  blocks      of 1: sum 27 = 3 x 9
+  blocks      of 2: sum 99 = 1 x 99
+  blocks      of 3: sum 999 = 1 x 999
+  steps       10 x remainder = digit x 7 + next remainder, at every position: True
   prism       channel 1: 27 27 27 27 27 27
   prism       channel 2: -11 11 -11 11 -11 11
   prism       channel 3: 0 0 0 0 0 0   (silent)
