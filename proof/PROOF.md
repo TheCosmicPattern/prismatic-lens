@@ -149,17 +149,21 @@ Fix the original grammar, as implemented in the verifier:
     r, r^2, r^3, k, n, n+k, 2n-1, n-1, n+r,
     2^k, 2^k+nr, 2^r, nr, nk, n(n-1).
 
-For $r\ge2$ and $n=2^r-1$ prime, let $Q=(b^{n-1}-1)/n$ in canonical base $b=n+r$, with $k=n-r$. Say the weak test passes if every maximal prime-power block of $Q$ is in that grammar.
+For $r\ge2$, put $n=2^r-1$, $b=n+r$, $k=n-r$ and $Q=(b^{n-1}-1)/n$. Say the weak test passes when $Q$ is integral and every maximal prime-power block of $Q$ belongs to the grammar. This is a full-exponent quotient test: if the actual period is shorter than $n-1$, its shorter block is a different quantity.
 
 **Theorem 1a.** The weak test passes exactly at $r=2,3$. The four-block cyclotomic alignment occurs only at $r=3$.
 
 *Proof.* At $r=2$, $(n,k,b)=(3,1,5)$, $Q=8=r^3$: the weak test passes, but there are only two cyclotomic layers and no four-block alignment. At $r=3$, $Q=142857=27\cdot11\cdot13\cdot37$.
 
-If $n$ is prime, $r$ is prime. The remaining case is odd $r\ge5$. Then $b,k$ are even and $Q$ is odd. Of the fifteen expressions only $r,r^2,r^3,n,n+k,2n-1,2^k+nr,nr$ are odd. The last is the product of distinct primes $n,r$, not a prime power; at most one of $r,r^2,r^3$ can be a maximal prime-power block. Therefore the grammar can contain all the blocks only if
+At $r=4$, $(n,k,b)=(15,11,19)$ and $Q=53267112385525608\equiv8\pmod{16}$. Its maximal power of two is 8, absent from the grammar, so it fails.
 
-$Q\le r^3 n(n+k)(2n-1)(2^k+nr).$
-
-But $n\ge3r$, $k\ge2r$, and $nr<2^{2r}\le2^k$; also $r<2^r$, $n<2^r$, $n+k,2n-1<2^{r+1}$. Thus the product is strictly below $2^{k+6r+3}=2^{n+5r+3}$. Since $b>2^r$ and $n<2^r$, $Q>2^{r(n-2)}$. The inequality $r(n-2)>n+5r+3$ follows from $(r-1)n\ge3r(r-1)>7r+3$. This contradicts the grammar bound. Hence only $r=2,3$ pass. The specific identity $\Phi_2(b)=n+k$ forces $r=3$ by Theorem 1(2). ∎
+For every $r\ge5$, no two of $r,r^2,r^3$ can be different maximal prime-power blocks (if any is a prime power, all have the same prime). Nor can both $2^k$ and $2^r$ occur. The expression $n(n-1)$ is never a prime power since its two factors are coprime and greater than one. With no primality or parity assumption on $r$, an upper bound on the product of all admissible blocks is therefore
+$$
+C=r^3 2^k\,k\,n(n+k)(2n-1)(n-1)(n+r)(2^k+nr)(nr)(nk).
+$$
+For $r\ge5$ we have $n\ge6r$, $k\ge2r$, $r,n,k,n-1<2^r$, $n+k,2n-1,n+r<2^{r+1}$, and $nr,nk<2^{2r}\le2^k$. The first two inequalities hold at 5 and persist as $n$ nearly doubles. Multiplying gives $C<2^{2k+13r+4}=2^{2n+11r+4}$. As in Theorem 1(5), $Q>2^{r(n-2)}$, and
+$$r(n-2)-(2n+11r+4)=(r-2)n-13r-4\ge6r(r-2)-13r-4>0.$$
+Consequently $Q>C$ and cannot pass. Nonintegral quotients are not inputs to the integer factorization grammar. The identity $\Phi_2(b)=n+k$ independently forces $r=3$ by Theorem 1(2). This proves the classification for every integral canonical full-exponent quotient, including composite lengths. ∎
 
 The distinction is important: a grammar that recognizes all prime-power blocks is not the same relation as a prescribed alignment of cyclotomic layers. The small $r=2$ scene is a genuine positive example of the first and a failing twin of the second. Neither theorem is a claim about all arbitrary digit integers.
 

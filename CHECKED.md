@@ -12,7 +12,7 @@ At 7-direction a second copy of one breaks the reversal of the six-sevenths cycl
 
 ## 2026-12-19: grammar classification and exact inheritance
 
-The original grammar passes both $r=2$ and $r=3$, while the prescribed alignment passes only $r=3$. The capacity inequality excludes every remaining prime Mersenne length, without factoring its huge full-exponent quotient. The valuation formula applies to arbitrary bases and denominators dividing the numerator, including odd periods, denominator cancellation, and the prime 2. The earlier 45 checks included 21,744 exact valuation comparisons. See [proofs](proof/PROOF.md#classification-of-the-fifteen-expression-grammar) and tags `5-grammar-small`, `5-grammar-bound`, `9-valuation`, `9-odd-twin`.
+The original grammar passes both $r=2$ and $r=3$, while the prescribed alignment passes only $r=3$. The capacity inequality excludes every integral canonical full-exponent quotient for $r\ge5$, even at composite Mersenne lengths; the $r=4$ quotient has a maximal power of two absent from the grammar. This is not a classification of arbitrary shorter repetends. The valuation formula applies to arbitrary bases and denominators dividing the numerator, including odd periods, denominator cancellation, and the prime 2. The earlier 45 checks included 21,744 exact valuation comparisons. See [proofs](proof/PROOF.md#classification-of-the-fifteen-expression-grammar) and tags `5-grammar-small`, `5-grammar-bound`, `9-valuation`, `9-odd-twin`.
 
 ## The lens
 

@@ -149,19 +149,28 @@ ok("5-twin", not family[5]["full_period"] and order(36, 31) == 3 and family[7]["
 ok("5-grammar-small", reads_in_scaffold(factor(8), 2) and reads_in_scaffold(factor(142857), 3)
    and not identities(2)["block"] and identities(3)["block"],
    "r=2 and r=3 pass the same fifteen-expression grammar; only r=3 has the prescribed four-block alignment")
+nn4, kk4, bb4 = scaffold(4)
+q4, rem4 = divmod(bb4**(nn4-1)-1, nn4)
+ok("5-grammar-composite", rem4 == 0 and q4 == 53267112385525608
+   and q4 % 16 == 8 and 8 not in grammar(nn4, kk4, 4).values(),
+   "r=4 has an integral full-exponent quotient whose maximal two-power block is absent from the grammar")
+
+
 def grammar_capacity(x):
     nn, kk, bb = scaffold(x)
-    return x**3 * nn * (nn+kk) * (2*nn-1) * (2**kk+nn*x)
+    return (x**3 * 2**kk * kk * nn * (nn+kk) * (2*nn-1) * (nn-1) * (nn+x)
+            * (2**kk+nn*x) * (nn*x) * (nn*kk))
+
 
 capacity_ok = True
-for x in (5, 7, 13, 17):
+for x in range(5, 18):
     nn, kk, bb = scaffold(x)
-    # Compare the all-r upper and lower bounds by exponents; no huge factorization.
-    capacity_ok &= (nn >= 3*x and kk >= 2*x and (x-1)*nn > 7*x+3
-                    and nn*x < 2**kk and grammar_capacity(x) < 2**(nn+5*x+3)
-                    and x*(nn-2) > nn+5*x+3)
-ok("5-grammar-bound", capacity_ok and all((x-1)*(2**x-1) > 7*x+3 for x in range(5, 1000, 2)),
-   "the analytic capacity bound excludes all odd r>=5; checked here across 498 odd r without factoring enormous quotients")
+    capacity_ok &= (nn >= 6*x and kk >= 2*x and nn*x < 2**kk
+                    and grammar_capacity(x) < 2**(2*nn+11*x+4)
+                    and x*(nn-2) > 2*nn+11*x+4
+                    and bb**(nn-1)-1 > nn*2**(x*(nn-2)))
+ok("5-grammar-bound", capacity_ok and all((x-2)*(2**x-1) > 13*x+4 for x in range(5, 1000)),
+   "the analytic capacity bound excludes every integral full-exponent quotient for r>=5, prime or composite")
 
 # ---- 6. the comparison with other cyclic numbers: one rule, able to fail ---------
 listed = {
