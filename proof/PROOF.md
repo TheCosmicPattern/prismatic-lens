@@ -286,7 +286,7 @@ integer". The reason is that `m` is even: `1/37` has period 3, and its block
 
 ### Exact prime-power inheritance in every base
 
-**Theorem 2b (application of the standard lifting-the-exponent identity).** Let $b\ge2$, $m\ge1$ and a positive integer $N$ divide $b^m-1$. Put $B=(b^m-1)/N$; when $m=\operatorname{ord}_N(b)$ and $N>1$ this is the repetend of $1/N$, allowing leading zeroes. For every odd prime $q$ not dividing $b$, set $d=\operatorname{ord}_q(b)$. Then
+**Theorem 2b (application of the standard lifting-the-exponent identity).** Let $b\ge2$, $m\ge1$ and a positive integer $N$ divide $b^m-1$. Put $B=(b^m-1)/N$; when $m=\mathrm{ord}_N(b)$ and $N>1$ this is the repetend of $1/N$, allowing leading zeroes. For every odd prime $q$ not dividing $b$, set $d=\mathrm{ord}_q(b)$. Then
 
 $v_q(B)=\begin{cases}
 0,&d\nmid m,\\
@@ -365,7 +365,7 @@ $D(X)=(b-X)C(X)+c_0(X^m-1).$
 
 On any channel $d\mid m$ an integral solution modulo $\Phi_d(X)$ exists exactly when $\Phi_d(b)\mid D(b)$. Necessity is evaluation at b. For sufficiency, if $D(b)=q\Phi_d(b)$, subtract $q\Phi_d(X)$; the result vanishes at b and hence divides by $b-X$ over the integers. Since $b-X$ has no root on the unit circle, that solution is unique over the rational channel space.
 
-All channels separately admit integer solutions iff $L=\operatorname{lcm}_{d\mid m}\Phi_d(b)$ divides $D(b)$. One integer cyclic carry polynomial exists iff $Q=b^m-1=\prod_{d\mid m}\Phi_d(b)$ divides $D(b)$, by the same evaluation argument modulo $X^m-1$ (or by the [place recurrence](https://github.com/TheCosmicPattern/dossiers/blob/main/NUMERALS/NUM_11_REPTEND_CARRY_AND_RADIX_DILATION_DOSSIER.md#which-carries-can-be-recovered-from-a-closed-sequence)). There are exactly $Q/L$ classes modulo Q that pass every separate integral channel test, only one of which passes the joined test.
+All channels separately admit integer solutions iff $L=\mathrm{lcm}_{d\mid m}\Phi_d(b)$ divides $D(b)$. One integer cyclic carry polynomial exists iff $Q=b^m-1=\prod_{d\mid m}\Phi_d(b)$ divides $D(b)$, by the same evaluation argument modulo $X^m-1$ (or by the [place recurrence](https://github.com/TheCosmicPattern/dossiers/blob/main/NUMERALS/NUM_11_REPTEND_CARRY_AND_RADIX_DILATION_DOSSIER.md#which-carries-can-be-recovered-from-a-closed-sequence)). There are exactly $Q/L$ classes modulo Q that pass every separate integral channel test, only one of which passes the joined test.
 
 At $(b,m)=(10,6)$ the factors are 9, 11, 111, 91; their least common multiple is 333333, not 999999. The constant difference polynomial 333333 passes every channel's integral test but has no integral cyclic carry: its seam carry would be $1/3$. The same raw difference scaled by three closes. The channel decomposition over the rationals does not by itself preserve the integer lattice. This is a separate issue from polynomial silence, which detects exact zero on the channel, and from identifying the printed digits of a single expansion.
 
@@ -525,7 +525,7 @@ Thus two occurrences share their $w$-digit reading exactly when they share that 
 * **Division-free quadratic de-nulling ($b\ge3$).** Squaring satisfies $x^2+(b-1-x)^2=(b-1)^2-2x(b-1-x)$, avoiding division by zero and separating distinct pair products whenever $b\ge3$ (`det C(a^2) != 0` at $(3,7)$, $(5,7)$, $(10,7)$, $(10,17)$ and $(10,19)$).
 * **Period-2 failing twin ($h=1$).** When $h=1$ (as in $(2,3)$ and $(4,5)$), there is no divisor $d>1$ of $h$, so $\det C(a)\ne0$ already without any transform.
 
-**3.10. Unbounded-order witness primes and prime-power lift decoupling.** For any integer base $b\ge2$ and any bound $M\ge1$, put $N=b\prod_{j=1}^M(b^j-1)+1$. Every prime divisor $q\mid N$ satisfies $N\equiv1\pmod b$ (hence $\gcd(b,q)=1$) and $N\equiv1\pmod{b^j-1}$ for every $1\le j\le M$ (hence $q\nmid b^j-1$). Therefore $\operatorname{ord}_q(b)>M$: discrete multiplicative periods grow without bound in every base. Alongside §2b, for any prime $p\nmid b$ and quotient $W=(b^{p-1}-1)/p$, the Fermat quotient $\omega=W\bmod p$ vanishes iff $p^2\mid(b^{p-1}-1)$ (base-$b$ Wieferich primes: $3,487$ in base $10$, $11$ in base $3$, none $\le500$ in base $2$), which holds iff $(Wx)(Wy)\equiv0\pmod{p^2}$ for all $x,y\in\mathbb{Z}$. [13b, 13b-twin]
+**3.10. Unbounded-order witness primes and prime-power lift decoupling.** For any integer base $b\ge2$ and any bound $M\ge1$, put $N=b\prod_{j=1}^M(b^j-1)+1$. Every prime divisor $q\mid N$ satisfies $N\equiv1\pmod b$ (hence $\gcd(b,q)=1$) and $N\equiv1\pmod{b^j-1}$ for every $1\le j\le M$ (hence $q\nmid b^j-1$). Therefore $\mathrm{ord}_q(b)>M$: discrete multiplicative periods grow without bound in every base. Alongside §2b, for any prime $p\nmid b$ and quotient $W=(b^{p-1}-1)/p$, the Fermat quotient $\omega=W\bmod p$ vanishes iff $p^2\mid(b^{p-1}-1)$ (base-$b$ Wieferich primes: $3,487$ in base $10$, $11$ in base $3$, none $\le500$ in base $2$), which holds iff $(Wx)(Wy)\equiv0\pmod{p^2}$ for all $x,y\in\mathbb{Z}$. [13b, 13b-twin]
 
 <a id="311-three-axis-de-centering-mask-61-conservation-and-composite-terminal-kernel-k_n"></a>
 
@@ -628,14 +628,14 @@ the infinite sum. ∎
 
 ## 4c. Order-census XOR mod-4 trichotomy for every finite abelian group
 
-Let $G$ be any finite abelian group, write $T_G(k)$ for the number of elements of exact order $k$ in $G$, and let $X(G)=\bigoplus_{k\ge1} T_G(k)$ be the bitwise XOR across all orders. Decompose $G\cong P\times H$ with $P=\operatorname{Syl}_2(G)$ and $|H|$ odd. [13c, 13c-twin]
+Let $G$ be any finite abelian group, write $T_G(k)$ for the number of elements of exact order $k$ in $G$, and let $X(G)=\bigoplus_{k\ge1} T_G(k)$ be the bitwise XOR across all orders. Decompose $G\cong P\times H$ with $P=\mathrm{Syl}_2(G)$ and $|H|$ odd. [13c, 13c-twin]
 
 **Theorem.**
 1. If $|G|$ is odd ($|P|=1$), then $X(G)\equiv1\pmod2$ (so $X(G)\ne0$).
 2. If $P\cong C_2$ ($v_2(|G|)=1$), then $T_G(2d)=T_G(d)$ for every odd $d\mid|H|$, so $X(G)=0$ identically.
 3. If $|P|\ge4$ ($v_2(|G|)\ge2$), then $X(G)\equiv2\pmod4$ (so $X(G)\ne0$ unconditionally).
 
-In particular, **$X(G)=0$ if and only if $\operatorname{Syl}_2(G)\cong C_2$** for every finite abelian group $G$ (including all unit groups $(\mathbb{Z}/n\mathbb{Z})^\times$).
+In particular, **$X(G)=0$ if and only if $\mathrm{Syl}_2(G)\cong C_2$** for every finite abelian group $G$ (including all unit groups $(\mathbb{Z}/n\mathbb{Z})^\times$).
 
 *Proof.* For any $k\ge3$, elements of exact order $k$ partition into disjoint inverse pairs $\{g,g^{-1}\}$ with $g\ne g^{-1}$, so $T_G(k)$ is even while $T_G(1)=1$. When $|G|$ is odd there are no elements of order $2$, leaving $X(G)\equiv T_G(1)=1\pmod2$.
 

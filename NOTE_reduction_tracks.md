@@ -56,9 +56,9 @@ The positive integer excess over $x$ therefore eventually disappears, so the tra
 
 Consequently the number of cycles is
 
-$$\sum_{d \mid x} \frac{\varphi(x/d)}{\operatorname{ord}_{x/d}(b)},$$
+$$\sum_{d \mid x} \frac{\varphi(x/d)}{\mathrm{ord}_{x/d}(b)},$$
 
-with $\varphi(1) = \operatorname{ord}_1(b) = 1$. Indeed each gcd class $\gcd(r, x) = d$ is carried to the units modulo $x/d$, whose multiplication orbits all have the order of $b$ as their length. The actual track period is generally different from the multiplication orbit length.
+with $\varphi(1) = \mathrm{ord}_1(b) = 1$. Indeed each gcd class $\gcd(r, x) = d$ is carried to the units modulo $x/d$, whose multiplication orbits all have the order of $b$ as their length. The actual track period is generally different from the multiplication orbit length.
 
 This is an all-starting-value closure of the *add-and-reduce* system. The decreasing excess after each division, not the finite residue orbit alone, proves eventual arrival. For x=7,b=3 the two residue orbits are {1,2,3,4,5,6} and {7}, with track periods 6 and 2. It is an exact contrasting scene for [Collatz](https://github.com/TheCosmicPattern/collatz/blob/main/COLLATZ_COMBINED_CLOSURE.md): its odd step multiplies the actual value, and the same decreasing-excess argument no longer follows. The arithmetic of an attained return can therefore be supplied without pretending the two dynamics are conjugate.
 
