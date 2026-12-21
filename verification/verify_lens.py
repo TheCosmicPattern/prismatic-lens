@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""verify_lens.py -- every statement this repository makes about 142857,
-asserted. Exact integers, Python standard library only.
+"""Run the numbered arithmetic comparisons for 142857 and related expansions.
 
     python3 verification/verify_lens.py
 
 It replaces verify_all.py of the first version of this repository, which
 needed a third-party package, compared 142857 with other numbers under a
 different rule from the one it applied to 142857, and printed a warning where
-a comparison would have failed. Here every statement is an assertion, one rule
-is used throughout, and each statement is followed by a twin: the nearest case
-in which it is false. The program exits non-zero at the first failure.
+a comparison would have failed. Here the same rule applies to all the
+candidate blocks. The tags identify the cases tested, including examples
+where the conclusion changes. A failed comparison exits nonzero.
 """
 import sys
 from fractions import Fraction
-from itertools import combinations, permutations
+from itertools import combinations, permutations, product as cartesian_product
+from functools import lru_cache
 from math import gcd
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import action_side  # noqa: E402
 from prism import (class_number, cyclotomic, divisors, factor, harmonics, is_prime, order,  # noqa: E402
-                   prism, scene, silent, written_in_digits)
+                   poly_divmod, prism, scene, silent, written_in_digits)
 
 count = 0
 
@@ -208,16 +208,69 @@ ok("7b", 857 - 142 == (n - 2) * Q == 5 * 11 * 13
 ok("7c", [x for x in range(2, 60) if 2 ** x - 1 - 2 == Fraction(2 ** x - 1 + x, 2)] == [3],
    "that 5 is also half the base, b/2: n - 2 = (n + r)/2 means 2^r = r + 5, which holds only at r = 3 "
    "(run to 59; proved in proof/PROOF.md)")
-ok("7d", all((pow(bb, m // 2, nn) != nn - 1)
-             or ((bb ** (m // 2) + 1) % nn == 0
-                 and (bb ** (m // 2) - (bb ** (m // 2) + 1) // nn) - ((bb ** (m // 2) + 1) // nn - 1)
-                 == (nn - 2) * ((bb ** (m // 2) + 1) // nn))
-             for bb in range(2, 13) for nn in range(3, 200) if gcd(bb, nn) == 1
-             for m in [order(bb, nn)] if m % 2 == 0),
-   "and n - 2 is not special to 7: whenever the halves are complements, in any base, second half minus first half "
-   "is (n - 2) Q. Run for every base to 12 and modulus to 199; for 1/13, 923 - 076 = 847 = 11 x 77")
-ok("7-twin", 143 + 857 != 999 and (10 ** 3 + 1) % 13 == 0 and (1001 // 13 - 1) + (1000 - 1001 // 13) == 999,
-   "move one unit between the halves and the sum breaks; and 1/13 = 0.(076923) has complementary halves too: 076 + 923 = 999")
+def check_printed_halves():
+    even_periods = complements = 0
+    for base in range(2, 13):
+        for denominator in range(3, 200):
+            if gcd(base, denominator) != 1:
+                continue
+            expansion = scene(base, denominator)
+            digits = expansion["digits"]
+            if len(digits) % 2:
+                continue
+            even_periods += 1
+            width = len(digits) // 2
+            scale = base ** width
+            quotient, remainder = divmod(scale + 1, denominator)
+            first = second = 0
+            for left, right in zip(digits[:width], digits[width:]):
+                first = base * first + left
+                second = base * second + right
+            if (first + second == scale - 1) != (remainder == 0):
+                return False
+            if remainder == 0:
+                complements += 1
+                if (first, second) != (quotient - 1, scale - quotient):
+                    return False
+                if second - first != (denominator - 2) * quotient:
+                    return False
+    return (even_periods, complements) == (950, 512)
+
+
+ok("7d", check_printed_halves(),
+   "both printed halves match the predicted blocks in all 512 complementary cases among 950 even periods, "
+   "bases 2 to 12, denominators 3 to 199; for 1/13, 923 - 076 = 847 = 11 x 77")
+
+
+def check_opposite_sums():
+    checked = complementary = 0
+    for base in (2, 3, 4):
+        for h in (1, 2, 3):
+            for word in cartesian_product(range(base), repeat=2*h):
+                checked += 1
+                sums = [a+b for a, b in zip(word[:h], word[h:])]
+                channels = prism(list(word))
+                folded = prism(sums)
+                if any(channels[d] != values * 2 for d, values in folded.items()):
+                    return False
+                uniform = all(not any(channels[d]) for d in folded if d > 1)
+                if uniform != (len(set(sums)) == 1):
+                    return False
+                full = all(s == base-1 for s in sums)
+                if full != (uniform and channels[1][0] == h*(base-1)):
+                    return False
+                complementary += full
+    return (checked, complementary) == (5271, 137)
+
+
+ok("7-half-sums", check_opposite_sums(),
+   "5271 even-length words in bases 2, 3 and 4: the channels on the opposite sums agree at every place. "
+   "Requiring a constant opposite sum and the correct digit sum identifies all 137 complementary words")
+ok("7-twin", 143 + 857 == 1000 and 143 + 856 == 999
+   and Fraction(143856, 999999) - Fraction(1, 7) == Fraction(1, 1001)
+   and (1001 // 13 - 1, 1000 - 1001 // 13) == (76, 923) and 76 + 923 == 999,
+   "increasing 142 alone changes the sum; transferring one from 857 preserves 999 "
+   "and increases the repeating value by 1/1001. The halves 076 and 923 also sum to 999")
 
 def whole_rows(values, modulus):
     return [s for size in (2,3) for s in combinations(range(len(values)),size)
@@ -269,12 +322,70 @@ ok("7-loss", all(refused(len(sample),complete[:i]+complete[i+1:]) for i in range
    "reject each missing selection, a substitution at unchanged count, reused index and Boolean alias")
 
 
+def incomplete_triples():
+    # Retain complete opposite types. Derive both steps and triple incidence
+    # from all compatible namings, independently of the full-table decoder.
+    tables = {}
+    triples = list(combinations(range(12),3))
+    for p in permutations((1,2,3)):
+        for signs in cartesian_product((-1,1), repeat=3):
+            first = [x*s % 7 for x,s in zip(p,signs)]
+            names = first + [7-x for x in reversed(first)]
+            step = tuple(names.index(3*x % 7) for x in names)
+            good = frozenset(t for t in triples if sum(names[i%6] for i in t)%7 == 0)
+            if tables.setdefault(step,good) != good:
+                return False
+    if len(tables) != 8 or len(set(tables.values())) != 8:
+        return False
+    hits = {t:frozenset(k for k,v in tables.items() if t in v) for t in triples}
+    edges = set(hits.values()) - {frozenset()}
+    if len(edges) != 16 or any(len(e) != 2 for e in edges):
+        return False
+    joining = set()
+    for e in edges:
+        members = [t for t in triples if hits[t] == e]
+        if len(members) == 16:
+            joining.add(e)
+        elif len(members) != 4:
+            return False
+        if any(len({i%6 for i in t}) != (3 if e in joining else 2) for t in members):
+            return False
+    if len(joining) != 4 or set().union(*joining) != set(tables):
+        return False
+    inside = edges - joining
+    for k,rows in tables.items():
+        group = set().union(*(e for e in inside if k in e))
+        if len(group) != 4 or any(frozenset(c) not in inside for c in combinations(group,2)):
+            return False
+        if sum(hits[a] & hits[b] == {k} for a,b in combinations(rows,2)) != 240:
+            return False
+    actual = tuple(3*x % 7 - 1 for x in range(1,7))
+    if hits[0,1,3] & hits[0,2,8] != {actual}:
+        return False
+    negatives = [(0,1,2),(0,1,6),(0,1,7),(0,2,6)]
+    if set(tables).difference(*(hits[t] for t in negatives)) != {actual}:
+        return False
+
+    @lru_cache(None)
+    def depth(left):
+        if len(left) <= 1:
+            return 0
+        return 1 + min(max(depth(left & e),depth(left - e)) for e in edges
+                       if left & e and left - e)
+
+    def fixed(n):
+        return any(len({tuple(k in e for e in sample_edges) for k in tables}) == 8
+                   for sample_edges in combinations(edges,n))
+
+    return depth(frozenset(tables)) == 4 and not fixed(4) and fixed(5)
+
+
 def allowed_orders(values):
     rows = whole_rows(values,7)
     return {word for word in permutations(values) if whole_rows(word,7) == rows}
 
 
-ok("7-direction", len(allowed_orders(tuple(range(1,7)))) == 12
+ok("7-direction", incomplete_triples() and len(allowed_orders(tuple(range(1,7)))) == 12
    and allowed_orders((1,1,2,3,4,5,6)) == {(1,1,2,3,4,5,6)}
    and len(allowed_orders((1,2,3,4))) == 2
    and all(action_side.rotate_complement_step(x,3) == (1000*x%7-x)%7
@@ -414,8 +525,10 @@ ok("11a", written_in_digits(digits, 3) == [1, 3, -2, 7] and 10 ** 3 + 3 * 10 ** 
    "the silent channel 3 is the factor 111 written in the digits: x^5 + 4x^4 + 2x^3 + 8x^2 + 5x + 7 = "
    "(x^2 + x + 1)(x^3 + 3x^2 - 2x + 7); at x = 10 that reads 142857 = 111 x 1287, with no carrying")
 ok("11b", written_in_digits(digits, 2) is None and written_in_digits(digits, 6) is None
-   and sum((-1) ** i * d for i, d in enumerate(digits)) == -11 and 142857 % 11 == 0 and 142857 % 91 != 0,
-   "the factor 11 is in 142857 but not in its digits: x + 1 leaves remainder -11, the value channel 2 sounds. "
+   and poly_divmod(digits, [1, 1])[1] == [11] and p7[2][0] == -11
+   and 142857 % 11 == 0 and 142857 % 91 != 0,
+   "division of the descending digit polynomial by x + 1 leaves +11; "
+   "channel 2 starts at the leading digit with a plus and reads -11. "
    "And 91 = 7 x 13 is only partly there, the 7 having been divided out")
 rows = {h["d"]: h for h in harmonics(10, 7)}
 ok("11c", [(d, rows[d]["phi"], rows[d]["silent"], rows[d]["divides_block"]) for d in (1, 2, 3, 6)]
@@ -424,13 +537,41 @@ ok("11c", [(d, rows[d]["phi"], rows[d]["silent"], rows[d]["divides_block"]) for 
    "the one factor the block does not wholly contain")
 cases = [(bb, pp) for bb in (2, 3, 5, 6, 7, 10, 12) for pp in range(7, 800)
          if is_prime(pp) and pp % 4 == 3 and bb % pp and order(bb, pp) == pp - 1]
-ok("11d", len(cases) > 150 and all(abs(sum((-1) ** i * d for i, d in enumerate(scene(bb, pp)["digits"])))
-                                   == (bb + 1) * class_number(pp) for bb, pp in cases),
-   f"channel 2 of 1/p is (base + 1) x the class number of discriminant -p, for all {len(cases)} full-period primes "
-   "p = 3 (mod 4) below 800 in seven bases. This is Girstmair's theorem; here 11 = 11 x h(-7) with h(-7) = 1")
+ok("11d", len(cases) == 176 and len({pp for _, pp in cases}) == 64
+   and all(sum((-1) ** i * d for i, d in enumerate(scene(bb, pp)["digits"]))
+           == -(bb + 1) * class_number(pp) for bb, pp in cases),
+   "with a plus on the first digit, the sum is -(base + 1) times the class number: "
+   "176 base–prime combinations, 64 distinct primes between 7 and 799, in seven bases")
 ok("11-twin", class_number(23) == 3 and abs(sum((-1) ** i * d for i, d in enumerate(scene(10, 23)["digits"]))) == 33
    and silent(scene(10, 17)["digits"], 2),
    "for 1/23 the same channel sounds 33 = 11 x 3; for 1/17, a prime that is 1 mod 4, it is silent")
+
+def check_residual_tower():
+    """Compare the joint criterion with actual roots, including perfect powers."""
+    counts = {(2,2):2125, (3,2):1047, (5,2):1041, (6,2):1091, (7,2):1079,
+              (10,2):1071, (12,2):1060, (4,2):4298, (9,2):2160, (2,3):534,
+              (5,3):247, (4,3):1063, (9,3):542, (16,3):2167, (16,4):541,
+              (2,4):131, (5,4):62, (16,2):2167}
+    primes = [p for p in range(3, 300001, 2) if is_prime(p)]
+    for (b, k), expected in counts.items():
+        hits = 0
+        for p in primes:
+            if b % p == 0:
+                continue
+            part = (p-1) & -(p-1)
+            found = (part > 2**k and pow(b, (p-1) // part, p) != 1
+                     and pow(b, (p-1) >> k, p) == 1)
+            if p < 100:
+                direct = order(b, p) % 2 == 0 and any(
+                    pow(x, 2**k, p) == b % p for x in range(1, p))
+                if found != direct:
+                    raise AssertionError((b, k, p, found, direct))
+            hits += found
+        if hits != expected:
+            raise AssertionError((b, k, hits, expected))
+
+
+check_residual_tower()
 
 # ---- 12. the action side: the remainder order as a move ---------------------------
 t = action_side.table(action_side.remainder_move(10, 7))
@@ -452,6 +593,6 @@ ok("12-twin", action_side.table({1: 2, 2: 3, 3: 1, 4: 5, 5: 4, 6: 6})["delta"] =
 
 print(f"\n{count} statements hold.\n"
       "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 5-grammar-small, 5-grammar-bound, 7b, 7c, 7d, 7-incidence, 7-cuts, 9, 9-valuation, 11a, "
-      "and that complementary halves silence a channel.\n"
+      "and the vanishing of channels d > 1 dividing half the period for complementary halves.\n"
       "A known theorem, checked here over a range: 11d.\n"
       "Computed over the range shown, not proved: 6b. Exhaustive finite counts: 12a to 12-twin.")

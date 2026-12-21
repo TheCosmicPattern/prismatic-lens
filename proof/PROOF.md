@@ -1,10 +1,10 @@
 # Proofs
 
-Everything here is elementary. Each numbered statement is also run, in exact
-integers, by `verification/verify_lens.py` or by `python3 prism.py selftest`;
-the tag of the run is given in brackets. A proof and a run check different
-things: the run cannot reach every case, and the proof can contain a slip the
-run would expose. Both are here so that each can be held against the other.
+The proofs specify the bases, periods and starting positions to which each
+claim applies. Bracketed tags identify exact finite comparisons in
+`verification/verify_lens.py` or `python3 prism.py selftest`. Section 4
+attributes the class-number formula, and §4b states the splitting theorem
+used in its density calculation.
 
 ## 0. The setting
 
@@ -12,9 +12,9 @@ Let `r` be a positive integer and put
 
     n = 2^r - 1,     k = n - r,     b = n + r = 2^r + r - 1.
 
-These are the length, the number of data bits and the number of check bits of
-the binary Hamming code with `r` checks, and `b` is their sum `n + r`. At
-`r = 3` they are `7, 4, 3` and `b = 10`.
+Here `r` counts the check bits, `n` is the code length, and `k=n−r` counts
+the data bits. This family uses radix `b=n+r`. Three check bits give
+`n=7`, `k=4` and base ten.
 
 `Phi_d` is the `d`-th cyclotomic polynomial: `Phi_1(x) = x - 1`,
 `Phi_2(x) = x + 1`, `Phi_3(x) = x^2 + x + 1`, `Phi_6(x) = x^2 - x + 1`, and
@@ -195,6 +195,15 @@ here: `n - 2 = b/2` means `n = r + 4`, that is `2^r = r + 5`, which reads
 `2^r >= 16 > r + 5` and the gap widens [7c]. The same theorem gives, for
 `1/13`, `923 - 076 = 847 = 11 x 77`.
 
+Which part of this conclusion identifies the fraction? All half-blocks
+`A,C` with `A+C=H-1` give the repeating value
+`(HA+C)/(H²-1)=(A+1)/(H+1)`. Transferring one unit from `C` to `A`,
+while both remain valid blocks, preserves their sum and increases that
+value by `1/(H+1)`. In decimal, both `142|857` and `143|856` have
+complementary halves. Repeating them gives `143/1001 = 1/7` and `144/1001`,
+respectively. The fixed denominator and numerator in Theorem 2 select
+the first arrangement. [7-twin]
+
 ### Which way does the difference point?
 
 Take any start $0\le x<n$ and any two successive blocks with the same place product $H$. Their bases may differ internally. Write $Hx=nA+y$ and $Hy=nC+z$ by division, keeping the remainders. Then
@@ -231,6 +240,29 @@ The proof of the addition table also works in any finite abelian group with at l
 This recovers the whole sums of **every** size. For a selection with total $s$, the possible additional occurrences are exactly the unused copies of $-s$. An empty answer can mean that $s=0$ or that all copies of $-s$ are already participating. Under the hypotheses the recovered addition table distinguishes these cases without requiring another copy. If occurrence identities across observations are lost, counts of completions cannot substitute for these sets.
 
 **What changes with participation?** With just one of each seventh, the complements and two whole triples admit twelve namings. The unused contacts constitute a hexagon, since they connect the two triples with a matching removed. Any symmetry of that hexagon preserves both the complements and the triples. Double just one seventh. The triple using both copies has its single occurrence at the decimal predecessor. This distinguishes the direction. With one of each of the first four sevenths only $3+4$ and $1+2+4$ survive, so exchanging 1 and 2 preserves all whole sums. [7-direction, 7-loss]
+
+### What can be recovered through gaps in the triples?
+
+At sevenths, keep the complete two-occurrence information above. Leave any number of the triples unread. With two copies of every nonzero seventh, **two well-chosen triples** among the 28 whole triples suffice to reconstruct the decimal step on every type. Keeping **sixteen** can still leave it ambiguous. All sixteen triples of types 124 and 356 agree under the exchange of 2 and 4 together with 5 and 3. That exchange changes the decimal successor of 1 from 3 to 5.
+
+Here 133 uses two distinct copies of 3. The printed digits name places in the example. Their numerical labels are hidden from the reconstruction. Compare four ways of knowing the same step.
+
+| Evidence about triples | Minimum | Example or strategy |
+|---|---:|---|
+| Selected whole triples certifying this step | 2 | 124 and 133 |
+| Selected nonwhole triples certifying this step | 4 | 123, 112, 122 and 113 |
+| Observations chosen in response to earlier answers, worst case | 4 | Separate possible orders of the complementary types, then distinguish the remaining alternatives |
+| Observations fixed in advance, worst case | 5 | Compare the eight possible steps on the same five triples |
+
+**Why these minima?** The complements identify three sets of opposite types. Assign them to the three numerical opposites and choose a sign in each. The $6\cdot 8=48$ assignments describe eight different addition tables. Each has six namings by multiplication by a nonzero residue. These are also exactly the eight possible decimal steps. Commuting with multiplication by 3, a six-cycle, fixes the whole naming once the image of 1 is known.
+
+Draw a vertex for each table. Join the tables that accept the same triple. [Enumerating the assignments](../verification/verify_lens.py) gives two complete graphs on four vertices with four disjoint edges joining corresponding vertices. Each informative triple belongs to exactly the two tables at one edge. An unread triple says nothing. A nonwhole triple excludes both ends of its edge. Triples accepted nowhere exclude nothing. The edges between the graphs represent triples of distinct types. With two copies each, those edges have 16 occurrence triples apiece. Each internal edge has four, involving a repeated type. Larger multiplicities change the counts. The same edges remain available with at least two copies each.
+
+* Two different edges meeting at a vertex certify it. For the doubled case this permits $16\cdot12+3\cdot4^2=240$ selections of two whole triples per table. One edge leaves both ends. Negative evidence must cover the other seven vertices, requiring at least four edges. The four nonwhole triples displayed above do so. Removing any one leaves an alternative.
+* Test three of the disjoint joining edges until one succeeds or the fourth is forced. An internal edge through one survivor distinguishes the ends. Three questions cannot suffice. After one negative answer at least six candidates remain and two questions admit at most four answer patterns.
+* With fixed observations two isolated vertices would be indistinguishable, as would the ends of a component consisting of a single edge. So at least seven vertices need coverage in components of at least three vertices each. Four edges can cover at most six vertices under that condition. A path on four vertices within one graph and a path on three in the other distinguish all eight, including the remaining isolated vertex.
+
+This comparison uses the same occurrences throughout. Marking an unread triple as nonwhole can eliminate the true table. Compare [closing a gap by changing the selections](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/RESEARCH.md#can-the-missing-places-change-who-participates). The observations and the permitted changes differ there.
 
 ## 2a. What a cyclic number inherits
 
@@ -307,15 +339,23 @@ The same holds for the polynomial read in the other direction,
 inversion. That one is the *digit polynomial*: its value at `x = b` is the
 block. [engine selftest: the fast test against every origin]
 
+For binary `1/15 = 0.(0001)`, channel 4 reads twice the digit at each
+position minus twice the digit two places away. Around the block its values
+are `0, −2, 0, 2`. The first zero reports agreement of two opposite digits.
+Silence would require that agreement at every position. Here the descending
+digit polynomial is the constant 1, whose remainder on division by `x²+1`
+is 1. Run `python3 prism.py scene 2 15` to see all four positions.
+
 **3.3. A silent channel is a factor written in the digits.** If channel
 `d > 1` of the digits of `1/n` in base `b` is silent, then `Phi_d(b)` divides
 the block, and the division is visible without carrying: for `1/7`,
 
-    x^5 + 4x^4 + 2x^3 + 8x^2 + 5x + 7 = (x^2 + x + 1)(x^3 + 3x^2 - 2x + 7),
+    x^5 + 4x^4 + 2x^3 + 8x^2 + 5x + 7 = (x^2 + x + 1)(x^3 + 3x^2 - 2x + 7).
 
-and at `x = 10` this is `142857 = 111 x 1287`. [11a] The factor 11 is in
-142857 as well, but `x + 1` does not divide the digit polynomial: it leaves
-`-11`, which is what channel 2 sounds [11b].
+At `x = 10` this gives `142857 = 111 x 1287` [11a]. The integer 142857 is
+also divisible by 11. Dividing the displayed polynomial by `x + 1` leaves
+its value at −1, namely +11. Channel 2 starts with a plus on the leading
+digit and reads −11. Section 4 gives both sums in digit order [11b].
 
 <a id="33a-separate-integral-carry-solutions-need-not-assemble-into-an-integral-cyclic-carry"></a>
 
@@ -330,15 +370,38 @@ All channels separately admit integer solutions iff $L=\operatorname{lcm}_{d\mid
 At $(b,m)=(10,6)$ the factors are 9, 11, 111, 91; their least common multiple is 333333, not 999999. The constant difference polynomial 333333 passes every channel's integral test but has no integral cyclic carry: its seam carry would be $1/3$. The same raw difference scaled by three closes. The channel decomposition over the rationals does not by itself preserve the integer lattice. This is a separate issue from polynomial silence, which detects exact zero on the channel, and from identifying the printed digits of a single expansion.
 
 
-**3.4. Complementary halves silence half the channels.** If `m` is even and
+**3.4. Which channels must vanish for complementary halves?** If `m` is even and
 `a_j + a_(j+m/2) = b - 1` for every `j`, then channel `d` is silent for every
 `d > 1` dividing `m/2`.
 *Proof.* For `z^m = 1`, `sum_j a_(j+m/2) z^j = z^(m/2) A(z)`, so
 `(1 + z^(m/2)) A(z) = (b - 1)(1 + z + ... + z^(m-1)) = 0` when `z` is not 1.
 If the order of `z` divides `m/2` then `z^(m/2) = 1` and `2 A(z) = 0`. ∎
-For `1/7` this is channel 3. The converse is false: `1/39 = 0.(025641)` has no
-complementary halves and channels 2 and 3 are both silent, with
-`25641 = (x + 1)(x^2 + x + 1)(2x + 1)` at `x = 10` [engine selftest].
+Channel 1 adds the digits. Each of the `m/2` complementary pairs contributes
+`b−1`, so its value at every start is `(m/2)(b−1)`. At period two there is
+no divisor `d > 1` of the half-period. For decimal `1/11 = 0.(09)`, channel
+1 reads 9 and channel 2 alternates between −9 and 9. Neither vanishes.
+At denominator two and odd radix `b`, the digit `(b−1)/2` repeats and is
+its own complement. Here −1 and 1 coincide modulo two. The period has one
+place, so the hypothesis of two halves does not hold.
+**What does the silence recover?** Put `h=m/2` and write `s_j=a_j+a_(j+h)`
+for the sums at opposite places. For each divisor `d` of `h`, the channel
+coefficients repeat after `h` places. Adding the two contributions with the
+same coefficient shows that channel `d` on the length-`h` word of sums has
+exactly the values of channel `d` on the original word. By §3.1 those channels
+add to `h s_j` at each place. Hence all channels `d>1` dividing `h` vanish
+exactly when the opposite sums are constant. In that case their common value
+is the digit sum divided by `h`. Conversely a constant word has zero on
+each nonconstant channel by the root sum in §3.1.
+
+This gives a test in both directions in every radix. The halves are
+digitwise complements exactly when those channels vanish **and** the digit
+sum is `h(b−1)`. For decimal `1/7` the opposite sums are 9, 9, 9.
+For `1/39 = 0.(025641)` they are 6, 6, 6. Channel 3 vanishes in both.
+Channel 1 distinguishes their common sums, reading 27 and 18 respectively.
+The block 025641 also has a silent channel 2:
+`25641 = (x+1)(x²+x+1)(2x+1)` at `x=10` [engine selftest].
+At period two there are no nonconstant channels to test on the word of sums;
+the digit sum alone settles complementation. [7-half-sums]
 
 **3.5. For a prime modulus the top channel always sounds.** Let `p` be a
 prime not dividing `b` and `m > 1` the period of `1/p`. Then channel `m` is
@@ -458,15 +521,20 @@ Thus two occurrences share their $w$-digit reading exactly when they share that 
 ## 4. A theorem that is not ours
 
 For a prime `p = 3 (mod 4)`, `p > 3`, and a base `b` whose powers give every
-non-zero remainder modulo `p`, the alternating sum of the digits of one
-period of `1/p` is, up to sign, `(b + 1) h`, where `h` is the class number of
-the quadratic field of discriminant `-p`. This is due to K. Girstmair
-(*The digits of 1/p in connection with class number factors*, Acta
-Arithmetica 67 (1994), no. 4, 381-386; restated, with the example of 1/7 in
-base 10, by J. Lewittes, arXiv:1502.04971). It is not proved here. It is
-checked for 176 primes in seven bases [11d], and it is why channel 2 of `1/7`
-is 11: the factor `Phi_2(10) = 11` of 142857, times `h(-7) = 1`. For `1/23`
-the same channel sounds `33 = 11 x 3`.
+non-zero remainder modulo `p`, write one period of `1/p` starting with the
+first fractional digit. With a plus sign on that digit, the alternating sum
+equals `−(b+1)h`, where `h` is the class number of the quadratic field of
+discriminant `−p`. The cited Theorem 1.1 numbers digits from one and uses a minus on the first digit.
+The result is due to K. Girstmair, *The digits of 1/p in connection with class number factors*, Acta Arithmetica 67 (1994), 381–386. See also Lewittes’ treatment (arXiv:1502.04971).
+[Girstmair (1994)](https://doi.org/10.1080/00029890.1994.12004580) ·
+[Signed formula, Theorem 1.1](https://www.sciencedirect.com/science/article/pii/S1071579725000152).
+
+At the printed start of `142857`, channel 2 is `1−4+2−8+5−7 = −11`.
+The digit polynomial puts its constant coefficient at the other end. At
+`x=−1` it gives `−1+4−2+8−5+7 = 11`, the remainder on division by
+`x+1`. The catalogue rule uses the magnitude. Check 11d verifies the
+signed sum in 176 combinations of seven bases with 64 distinct primes.
+For decimal `1/23` the starting sum is `−33` and `h(−23)=3`.
 
 ## 4a. A relation the scan surfaced
 
@@ -484,6 +552,57 @@ the order of `b` is even although `b` has a fourth root. In base 2 it begins
 `python3 prism.py residual half-turn no-fourth-root --base 2` prints it. This
 is where the scan used to stop at "the nearest sequence differs". [engine
 selftest]
+
+## 4b. How often does a half-turn coexist with a root?
+
+Write the integer base `b ≥ 2` as `c^(2^m)` with positive nonsquare
+`c`. Put `e = 1` if `c` is twice a square and zero otherwise. Among
+primes the natural density of **even order with a 2^k-th root** for
+`k ≥ 2` is
+
+    k > m     2^(m+e) / (6 · 4^(k−1))
+    k ≤ m     2^(−m) · (1 − 2^e/3).
+
+For example at fourth roots the densities for 2, 4 and 16 are
+1/12, 1/6 and 1/12. At 16 every prime away from 2 admits the root.
+Moving one level up still leaves 1/12 in this case. Simply extending
+the factor-of-four rule down the tower would miss that equality.
+
+**Proof.** Omit the finitely many primes dividing 2b. Let
+`t = v₂(p−1)`. In the cyclic multiplicative group modulo p, write
+c as a generator raised to h. Even order requires `2^t ∤ 2^m h`.
+Having the root requires `2^min(k,t) | 2^m h`. Thus
+`t > max(k,m)`, and the exponent h must be divisible by
+`2^max(k−m,0)` but not by `2^(t−m)`.
+
+For `n ≥ 3` and `1 ≤ j ≤ n`, primes congruent to 1 modulo `2^n`
+with a `2^j`-th root of c split completely in
+`K(c^(1/2^j))`, where `K = Q(ζ_(2^n))`, and conversely. Indeed,
+once the roots of unity split, one such root gives them all.
+By the [complete splitting case of Chebotarev](https://people.csail.mit.edu/kuat/courses/decimal-expansions.pdf)
+the density is the reciprocal of the field degree.
+
+Here is the degree calculation. The units modulo `2^n` form
+`C₂ × C_(2^(n−2))`, so K has exactly three quadratic subfields,
+generated by i, √2 and √(−2). Thus √c belongs to K exactly when e=1.
+The positive fourth root cannot belong to K. A prime valuation odd
+on c forces its fourth root to have degree divisible by four
+(take norms of the fourth power). The resulting real field omits
+the imaginary conjugates, whereas every subfield of K is normal
+over the rationals. Over K the automorphisms multiply the chosen
+root by a subgroup of order d of the `2^j`-th roots of unity.
+The d-th power is fixed. The square-root and fourth-root facts
+therefore force `d = 2^(j−e)`. The total degree is `2^(n−1+j−e)`.
+
+Subtract the splitting densities at n=t and n=t+1 with j unchanged.
+For exact t this leaves `2^(e−t−j)`, or `2^(−t)` for j=0
+(only the congruence). Subtract the forbidden upper divisibility
+from the required lower one. For k>m the contribution is
+`2^(m+e−t) (2^(−k) − 2^(−t))`. For k≤m it is
+`2^(−t) − 2^(m+e−2t)`. Summing the geometric series over the
+allowed t proves both formulas. The omitted tail t≥N lies inside
+one congruence class of prime density `2^(1−N)`, which justifies
+the infinite sum. ∎
 
 ## 5. What is counted, not proved
 

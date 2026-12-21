@@ -4,8 +4,7 @@ The first version of this work was a short repository about one number,
 142857, and one reading of it. This page goes through what it said, statement
 by statement, and records what became of each: kept, strengthened, corrected,
 or bounded. Nothing it said has been dropped without a line here. The tags in
-brackets are the items of `verification/verify_lens.py` that assert the
-statement and its failing twin.
+brackets identify the comparisons in `verification/verify_lens.py`.
 
 | the first version said | now | why |
 | :--- | :--- | :--- |
@@ -19,7 +18,7 @@ statement and its failing twin.
 | The digits sum to 27 and multiply to 2240. | **Kept, bounded.** [8, 8-twin] | `27 = r^3`. The sum 27 is shared by `1/13`; the digit set is not. |
 | Cyclic numbers with period divisible by 6 inherit `3, 7, 11, 13, 37`; the others keep only 3 and 11. | **Strengthened to arbitrary base, period and exact valuations.** [9, 9-why, 9-valuation, 9-odd-twin] | `proof/PROOF.md` section 2a. `10^6 - 1` divides `10^m - 1` when 6 divides `m`. The first verifier's stated reason for the 11 ("1 and 2 divide every positive integer") is false; the reason is that the period `p - 1` of a cyclic number is even. `1/37` has period 3 and its block is not divisible by 11. `1/31` has period 15 and retains 37 but not 11. The full exact valuation accounts for every prime and denominator cancellation. |
 | The method: take one object, measure it three ways (as a rotation, as a fraction, as a factorization), and route each measurement through the others. | **Kept as a description of how the finding was made**, not as a claim. | It is what `scene` now does for any base and modulus: period, block, spectrum and digits side by side. |
-| A verifier needing a third-party package. | **Replaced.** | `verification/verify_lens.py`: standard library only, every statement an assertion, every assertion followed by the nearest case in which it is false. |
+| A verifier needing a third-party package. | **Replaced.** | `verification/verify_lens.py` runs with the Python standard library. It checks named examples and counterexamples. The tags identify which comparisons were run. |
 | Three draft write-ups its own ignore file marked as not for the public repository, and personal details in several files. | **Not carried over.** | |
 
 ## What is new
@@ -28,9 +27,9 @@ statement and its failing twin.
 | :--- | :--- | :--- |
 | The prism: one integer channel for each divisor of the period, applied to the digits at every position. The same divisors index the cyclotomic factors of `b^m - 1`. | `prism.py`, `proof/PROOF.md` section 3 | proved |
 | A silent channel is a cyclotomic factor written in the digits with no carrying: `142857 = (x^2+x+1)(x^3+3x^2-2x+7)` at `x = 10`. | [11a, 11b, 11c] | proved |
-| Complementary halves silence every channel dividing half the period; silence also occurs without them (`1/39`). | engine selftest | proved; the exceptions are listed by the rule `hidden-silence` |
+| Complementary halves have digit sum `(m/2)(b−1)` in base `b` at period `m`. Every channel indexed by a divisor of `m/2` greater than one vanishes. | engine selftest, proof §3.4 | At period two (`1/11 = 0.(09)`), both channels are nonzero. Conversely, `1/39` has silent channels without complementary halves. The rule `hidden-silence` lists such cases. |
 | For a prime modulus the top channel always sounds. For a composite one whose parts each have a shorter period, the top channel is minus `n` times the carries between the parts, and can be silent (`1/190`, base 7). | `proof/PROOF.md` 3.5, 3.5a | proved. This was recorded as open at the first push of this version and settled the same day by a search that found the cases and an argument that explains them |
-| Channel 2 of `1/7` is `11 x 1`: the factor 11 of 142857 times the class number of `-7`. | [11d, 11-twin] | a theorem of Girstmair, checked here for 176 primes in seven bases |
+| At the printed start of `1/7`, channel 2 is `−11` and its magnitude is `11 × h(−7) = 11`. | [11b, 11d, 11-twin] | The signed calculation checks Girstmair’s theorem for 176 base–prime combinations covering 64 distinct primes in seven bases. |
 | The action side: the remainder order `1 3 2 6 4 5` as a move, its prism signatures on seven kinds of object, and `1 : 4 : 2 : 8`. | `action_side.py`, [12a to 12-twin] | exhaustive finite count, with its limit stated: every six-step cycle gives the same four numbers, and the continuation to 5, 7 is one of four |
 | Each rule at each base produces one sequence for comparison with the catalogue. | `python3 prism.py scan --oeis stripped.gz` | One verdict can cover several catalogue entries or several starts in one entry. The [dated comparisons](CHECKED.md#the-sequences) give the catalogue edition, comparison length and outcome for each pass. |
 | The scan's verdicts rebuilt. The first pass left 26 of 126 unsettled and one of its 46 agreements was false. Four tests now decide every verdict: lining up from the start, agreement weighed by what it says, ties between rules, and constant rules; and candidates can be compared against long term lists (`--entries`). A sibling rule, `period-coprime`, meets the catalogue's own convention. | `prism.py`: `confront`, `verdict`, `says_little`, `mark_ties`, `long_terms`; engine selftest | second pass: 50 agree, 80 absent, 2 tied, 1 constant, none undecided, on listed terms only |

@@ -24,9 +24,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: The engine, every statement with a case it must fail on
+      - name: Check engine examples and counterexamples
         run: python3 -I prism.py selftest
-      - name: Every statement about 142857, each with its failing twin
+      - name: Check the numbered arithmetic comparisons
         run: python3 -I verification/verify_lens.py
       - name: The action side, counted exhaustively
         run: |
@@ -37,7 +37,7 @@ jobs:
           python3 -I action_side.py selftset 2>"$RUNNER_TEMP/argument-error.txt" || status=$?
           test "$status" -eq 2
           grep -F "invalid choice" "$RUNNER_TEMP/argument-error.txt"
-      - name: No check is a bare assertion, so the same three hold under -O
+      - name: Run the three checks with Python optimization
         run: |
           python3 -O prism.py selftest
           python3 -O verification/verify_lens.py
@@ -48,16 +48,21 @@ jobs:
           test -s "$RUNNER_TEMP/expected.txt"
           python3 -I prism.py scene 10 7 > "$RUNNER_TEMP/actual.txt"
           diff -u "$RUNNER_TEMP/expected.txt" "$RUNNER_TEMP/actual.txt"
-      - name: The front page's comparisons
+      - name: Compare the two sequence results with the README
         run: |
-          python3 -I prism.py diverge alternating-sum class-number --base 10
-          python3 -I prism.py diverge half-turn no-fourth-root --base 5
+          awk '/^base 10: .alternating-sum./ { example=1 } /^```$/ && example { exit } example { print }' README.md > "$RUNNER_TEMP/comparisons.txt"
+          python3 -I prism.py diverge alternating-sum class-number --base 10 --terms 150 > "$RUNNER_TEMP/results.txt"
+          python3 -I prism.py diverge half-turn no-fourth-root --base 5 >> "$RUNNER_TEMP/results.txt"
+          test "$(wc -l < "$RUNNER_TEMP/comparisons.txt")" -eq 2
+          diff -u "$RUNNER_TEMP/comparisons.txt" "$RUNNER_TEMP/results.txt"
       - name: The front page's residual, which needs no catalogue
         run: python3 -I prism.py residual half-turn no-fourth-root --base 2
       - name: The result in NOTE_reduction_tracks.md, in two bases
         run: |
-          python3 -I prism.py diverge digit-sum reduction-track --base 3
-          python3 -I prism.py diverge digit-sum reduction-track --base 10
+          for base in 3 10; do
+            python3 -I prism.py diverge digit-sum reduction-track --base "$base" > "$RUNNER_TEMP/track.txt"
+            grep -Fx "base $base: 'digit-sum' and 'reduction-track' agree on all 400 terms compared. That is not a proof that they are the same." "$RUNNER_TEMP/track.txt"
+          done
       - name: No catalogue data is tracked
         run: |
           set -e

@@ -10,7 +10,7 @@ For positive integer addition followed by all available base divisions, [every s
 
 Reproduce the first contrast with `python3 prism.py diverge half-turn no-fourth-root --base 5`, then run the scene below. [The proofs](proof/PROOF.md) connect digit channels to remainder walks; [the check record](CHECKED.md) separates proofs, finite comparisons, and catalogue searches. A match on finitely many terms is not an identity, and a search miss is not a novelty claim. The same integer-channel construction also reads permutations through `action_side.py` and supports a content-addressed `mmap` search of the supplied OEIS archive.
 
-Three Python `3.9+` files, exact integers throughout, standard library only. Nothing to install. *(Proofs & verification hubs: [`proof/PROOF.md`](proof/PROOF.md) · [`NOTE_reduction_tracks.md`](NOTE_reduction_tracks.md) · [`CHECKED.md`](CHECKED.md) · [`CHANGES.md`](CHANGES.md).)*
+The arithmetic examples use integers. The catalogue scan also estimates how frequently the matching values occur in the generated sample. All three programs run with the Python 3.9+ standard library. [Proofs](proof/PROOF.md) · [Reduction tracks](NOTE_reduction_tracks.md) · [Verification record](CHECKED.md) · [Changes from the first edition](CHANGES.md).
 
 ```bash
 python3 prism.py scene 10 7
@@ -25,7 +25,7 @@ python3 prism.py scene 10 7
               Phi_1(10) = 9 = 3^2
               Phi_2(10) = 11 = 11
               Phi_3(10) = 111 = 3 * 37
-              Phi_6(10) = 91 = 7 * 13   <- carries the modulus
+              Phi_6(10) = 91 = 7 * 13   (gcd with 7 = 7)
               product equals 10^6 - 1: True
   complement  10^3 = -1 (mod 7): the second half of the block is the complement of the first; each pair of digits sums to 9: True
   tableau     1x1  2x1  4x1  5x1  7x1  8x1   (digit x times seen; 0 ordered pairs of positions share a digit)
@@ -44,7 +44,7 @@ python3 prism.py scene 10 7
                  1 | 9 | sounds, 27  (the digit sum)
                  2 | 11 | sounds, -11
                  3 | 111 | silent: Phi_3(x) divides the digits as a polynomial, other factor x^3 + 3x^2 - 2x + 7
-                 6 | 91  (the block has only part of it) | sounds, -10
+                 6 | 91  (gcd with block = 13) | sounds, -10
 ```
 
 ## How to read that
@@ -52,6 +52,8 @@ python3 prism.py scene 10 7
 The block has six digits, and 6 has four divisors: 1, 2, 3, 6.
 
 **The number side.** `999999 = 9 × 11 × 111 × 91`, one factor for each divisor. The 7 sits inside the last one, so `142857 = 999999 / 7` keeps all of 9, 11 and 111 and only the 13 of 91.
+
+Keep the same product and change the denominator to 21. Both 9 and 111 share a factor of 3 with 21. Both still divide the block 47619, since the product contains three factors of 3 and the division removes one. The last factor, 91, shares 7 with 21 and only 13 survives. Run `python3 prism.py scene 10 21` to compare the two columns.
 
 **The digit side.** The same four divisors give four *channels*: fixed patterns of small whole numbers, laid over the digits starting at each position in turn and summed. Nothing is divided or rounded, and the four channels add back to exactly six times each digit.
 
@@ -61,8 +63,8 @@ The block has six digits, and 6 has four divisors: 1, 2, 3, 6.
 | ---: | ---: | :--- | :--- |
 | 1 | 9 | sounds 27 | the digit sum |
 | 2 | 11 | sounds ±11 | 11 divides the evaluated integer, but x+1 does not divide its digit polynomial. The 11 here is 11 × 1, where 1 is a class number (below) |
-| 3 | 111 | **silent** | the factor 111 is written in the digits: `x⁵+4x⁴+2x³+8x²+5x+7 = (x²+x+1)(x³+3x²−2x+7)`, and at `x = 10` that is `142857 = 111 × 1287` with no carrying. This is also why `142 + 857 = 999` |
-| 6 | 91 | sounds | the factor that holds the 7; the block has only part of it |
+| 3 | 111 | **silent** | Each digit and the one three places away sum to 9, forcing this channel to vanish. Its polynomial factorization is `x⁵+4x⁴+2x³+8x²+5x+7 = (x²+x+1)(x³+3x²−2x+7)`. At `x = 10` this gives `142857 = 111 × 1287`. |
+| 6 | 91 | sounds | Of the factors of `91 = 7 × 13`, only 13 divides the block 142857. |
 
 Silence guarantees a factor in the digit polynomial; sounding does not decide whether its evaluated factor divides the integer. Even each channel separately admitting an integral carry does not guarantee [one integer carry across all channels](proof/PROOF.md#33a-separate-integral-carry-solutions-need-not-assemble-into-an-integral-cyclic-carry). For six decimal places the separate tests miss two seam classes (333333 and 666666 modulo 999999). And the silence is not a feature of the numerals: the remainders `1 3 2 6 4 5` have exactly the same silent channels as the digits (proved), so it belongs to the order in which the division walks. That order depends only on the base modulo 7, so bases 3, 10, 17 and 24 all show 1/7 the same silences, with different numerals: in base 17 the digits are `2 7 4 14 9 12`, the old digits plus the remainders. It works for any base and any modulus with no common factor: try `scene 10 13`, `scene 10 23`, `scene 10 39`, `scene 2 73`.
 
@@ -96,31 +98,33 @@ python3 prism.py where --oeis stripped.gz --index ~/.cache/prismatic-lens/oeis.p
 python3 prism.py loda "mov \$1,1 | lpb \$0 | mul \$1,\$0 | sub \$0,1 | lpe | mov \$0,\$1" --terms 8
 ```
 
-When a candidate still matches at the end of its listed terms, a longer list can expose the first disagreement. Use `--entries` for local b-files or `--fetch CACHE` to request them from the OEIS by A-number. The scan tries each candidate at most once per run and pauses one second after each download attempt. A usable response stays in the cache for later scans. If the download fails or contains no terms, the comparison uses the listed terms and a later run can retry.
+When the listed terms run out, `--entries DIR` looks for A000045 in `DIR/files/A000/b000045.txt`. Use it alone with a dated copy for an offline comparison. A missing file or a gap in its indices leaves the listed terms in use. With `--fetch CACHE`, the scan can also use `CACHE/b000045.txt` or download a replacement. Usable local entries take precedence. The scan checks each candidate once per run and pauses one second after each download attempt. A failed download leaves the listed comparison available for a later retry.
 
-Against a copy of the OEIS term file dated 8 June 2026 (396,373 sequences), with the 66 long lists it needs fetched from oeis.org on 1 December 2026, nineteen rules in bases 2, 3, 5, 6, 7, 10 and 12, 150 terms each, gave 133 sequences:
+On December 1 the scan compared 19 rules in seven bases (2, 3, 5, 6, 7, 10 and 12), generating up to 150 terms per setting. The comparison used the June 8, 2026 term file (396,373 entries) and longer lists fetched on December 1. The 133 verdicts break down as follows.
 
 | verdict | count | what it means |
 | :--- | ---: | :--- |
 | `AGREES` | 51 | a catalogued sequence lines up with ours and matches every term that could be compared, twenty or more, and the match says enough to mean something |
 | `ABSENT` | 81 | no catalogued sequence is found to be this one. Every one that lines up with ours from its start goes on to differ; the nearest is named, with the term where it parts |
 | `TIED` | 0 | one catalogued sequence matches two of our rules, which part from each other beyond where its terms end. Its terms cannot say which it is. There were 2 before the long lists were fetched |
-| `CONSTANT` | 1 | every term is the same value: the rule says nothing in that base |
-| `UNDECIDED` | 0 | a catalogued sequence lines up and matches, but on fewer than twenty terms because its own terms run out |
+| `CONSTANT` | 1 | all generated terms have the same value, so the scan skips the catalogue lookup |
+| `UNDECIDED` | 0 | a placement near the start still matches, but the run is too short or its values repeat too often to identify the rule |
 
 ### How a verdict is reached, and why
 
 The scan tries probes beginning at each of the first four rule terms and compares every matching placement in the catalogue. A match at one of the first four catalogue terms can leave the result undecided even with little evidence. A later start needs enough informative matching terms to count toward agreement. The information calculation uses the frequencies of the matched values among the rule's own terms. Constant rules receive their own verdict. One catalogue entry can also agree with two rules that differ elsewhere, producing a tie. The [worked cases](CHECKED.md#the-sequences) show how a second placement or a longer list can change the answer.
 
-The first scan left 26 of 126 rules unsettled and one apparent agreement false. The [dated comparison record](CHECKED.md#the-sequences) gives the three passes, exact counts, catalogue editions, individual counterexamples, long-list requests and tests. The full comparison distinguishes the rules, not their entire possible mathematical equivalence.
+The first scan left 26 of 126 rule-and-base comparisons unsettled and one apparent agreement false. The [dated comparison record](CHECKED.md#the-sequences) gives the three passes, exact counts, catalogue editions, individual counterexamples, long-list requests and tests. The finite comparisons identify disagreements at particular terms. Agreement throughout the available terms can still end at a later one.
 
 ### Where the scan used to discard, and what stands there now
 
 - A longer list can extend a comparison when its indexed terms are consecutive and contain the entire listed row. For example, suppose the catalogue lists `4, 7, 11, 16`. If that row occurs twice in the longer list, followed by `22, 29` and `22, 30`, both placements establish the next term, 22. The comparison ends there. Reordering the two occurrences gives the same evidence.
-- `residual` retains each rule's terms absent from the other rule. For `half-turn` and `no-fourth-root`, [the one-sided relation is proved](proof/PROOF.md#4a-a-relation-the-scan-surfaced); the remaining primes begin 113, 257, 281, 353, 577 in base 2. Searches in bases 2, 3, 5 and 10 found no match in the June 2026 copy.
-- `index` and `where` search at every position using the compositional fingerprint `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)`, a two-pass offset layout and a 16-byte-aligned, memory-mapped disk image. Opening it checks the 4096-byte pages with a reverse [7,4,3] junction walk. [Timings, equality with the plain scan and corruption tests](CHECKED.md#the-sequences) belong with their evidence. No catalogue sequence in that scan began inside any of the 133 rules beyond its first four terms.
+- `residual` lists the sampled terms found on only one side. For two increasing lists the comparison ends at the smaller last term. If either list decreases, the command compares the observed prefixes and preserves repeated occurrences. For `half-turn` and `no-fourth-root`, the [one-sided relation holds for the full lists](proof/PROOF.md#4a-a-relation-the-scan-surfaced). The remaining primes begin 113, 257, 281, 353, 577 in base 2. Searches in bases 2, 3, 5 and 10 found no catalogue match in the June 2026 copy.
+- `where` searches every generated rule position against the indexed starts of each catalogue row. It reports matching placements beyond rule position four and the number of distinct entries they reach. The historical scan found zero such placements across 133 rule-and-base settings. [Examples and timings](CHECKED.md#the-sequences)
 
-The 51 are the check that the arithmetic is right: cyclotomic values (A019320 and its neighbours), primes with a given primitive root (A001122, A001913, …), the order of 10 modulo n (A084680), numbers dividing `10^k + 1` (A043292) and `2^k + 1` (A014657).
+The index uses `F(a + b) = turn(F(a), 7·len(b)) XOR F(b)` to locate candidate windows. Two passes lay out their offsets in a 16-byte-aligned file. On opening the file, a reverse [7,4,3] junction walk checks its 4096-byte pages. Before searching, `where` also checks that the index belongs to the supplied catalogue. Version 2 records a digest of the ordered rows. For a version 1 file the command reconstructs the indexed placements once per invocation and compares them with the saved offsets and entries.
+
+The 51 agreements provide independent comparisons on the available terms. They include cyclotomic values (A019320), primes with a given primitive root (A001122 and A001913), the order of 10 modulo n (A084680), and divisors of `10^k + 1` (A043292) and `2^k + 1` (A014657).
 
 The 81 absent pairs are 69 different lists of terms: `reduction-track` gives the same list as `digit-sum` (proved; the pair is absent in bases 5, 6, 7, 10 and 12 and agrees with the catalogue in bases 2 and 3) and `class-number` the same as `alternating-sum` (Girstmair's theorem; the pair is absent in all seven). Those that come from the channels:
 
@@ -129,7 +133,7 @@ The 81 absent pairs are 69 different lists of terms: `reduction-track` gives the
 | `hidden-silence` | 39, 63, 69, 117, 129, 141, 177, 203, 207, 219, 259, 261, 273, 277, … | moduli with a factor written in the digits that complementary halves do not explain. `1/39 = 0.(025641)`, and `25641 = (x+1)(x²+x+1)(2x+1)` at `x = 10`. The first prime is 277 |
 | `all-sounding` | 11, 21, 27, 31, 33, 37, 41, 43, 51, 53, 57, 67, 71, 79, … | moduli with no factor written in the digits at all |
 | `silent-count` | 0, 1, 0, 0, 1, 3, 2, 0, 1, 0, 3, 0, 0, 0, 2, … | how many factors are written in the digits of 1/n, for n = 3, 7, 9, 11, 13, … |
-| `alternating-sum` | 1, 1, 3, 5, 3, 5, 11, 5, 7, 13, 9, 3, 17, 9, 7, … | the alternating digit sum of 1/p divided by 11, for p = 7, 19, 23, 47, 59, 131, … It is the class number of discriminant −p |
+| `alternating-sum` | 1, 1, 3, 5, 3, 5, 11, 5, 7, 13, 9, 3, 17, 9, 7, … | the magnitude of the alternating digit sum of 1/p divided by 11, for p = 7, 19, 23, 47, 59, 131, … It is the class number of discriminant −p |
 | `complement` | bases 3, 5, 6, 7, 12 | moduli with complementary halves; catalogued for bases 2 and 10 only |
 
 The first four are absent in all seven bases. The four base-10 lists above were also searched for on oeis.org on 1 December 2026 by their opening terms, and each returned no match.
@@ -148,7 +152,7 @@ base 10: 'alternating-sum' and 'class-number' agree on all 150 terms compared. T
 base 5: 'half-turn' and 'no-fourth-root' agree for 53 terms and first differ at term 54: 449 against 457.
 ```
 
-The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a prime `p ≡ 3 (mod 4)` whose expansion has full period, the alternating sum of its digits is `(base + 1)` times a class number. The second pair is not the same. It is the pair the scan reports as tied when it has only listed terms, and settles when it has the long list. In the other bases the same two rules part sooner: at term 20 in base 2, 28 in base 3, 33 in base 10.
+The first pair is the same sequence, by a theorem of K. Girstmair (1994): for a prime `p ≥ 7` congruent to 3 modulo 4 whose reciprocal has full period, the magnitude of the alternating digit sum is `(base + 1)` times a class number. The second pair is not the same. It is the pair the scan reports as tied when it has only listed terms, and settles when it has the long list. In the other bases the same two rules part sooner: at term 20 in base 2, 28 in base 3, 33 in base 10.
 
 ## The other side: the same prism on a move
 
@@ -185,9 +189,9 @@ The objects are built from the fifteen non-zero 4-bit words, the data words of t
 | | status |
 | :--- | :--- |
 | The five identities hold together only at `r = 3`; the halves theorem; which cyclic numbers inherit 7, 13 and 37 | proved, [`proof/PROOF.md`](proof/PROOF.md) §1–2a |
-| A silent channel is a cyclotomic factor dividing the digit polynomial; complementary halves silence every channel dividing half the period; for a prime modulus the top channel always sounds; the digits and the remainders have the same silent channels; the signature of a move | proved, §3 |
+| Which channels reveal complementary halves? For a period of length `2h`, silence on every channel `d > 1` dividing `h` means the opposite digit sums are constant. Channel 1 gives their total. For decimal `1/7` they are 9, 9, 9. For `1/39` they are 6, 6, 6. Only the first has decimal complements. The same section connects vanishing to polynomial divisibility, treats the top channel at prime moduli and computes the channel ranks of a permutation. | proved, [§3](proof/PROOF.md#3-the-prism) |
 | The length of a reduction track is the digit sum of the block | proved, [`NOTE_reduction_tracks.md`](NOTE_reduction_tracks.md) |
-| Channel 2 is `(base + 1)` × a class number | Girstmair's theorem, cited; checked here for 176 primes in seven bases |
+| The magnitude of channel 2 is `(base + 1) × h(−p)` for these full-period primes | Girstmair’s theorem. Check 11d also verifies the starting sign in 176 base–prime combinations covering 64 distinct primes in seven bases. |
 | Other cyclic numbers do not read in the 7, 4, 3 scaffold | computed, over the range the verifier states |
 | The action-side table | exhaustive finite count |
 | For a composite modulus whose parts each have a shorter period, the top channel is exactly the carries between the parts, and can fall silent: `1/190` in base 7 | proved, §3.5a; five cases found below 6000 in seven bases. In base 10 no modulus below 40000 has one: 8,001 are excluded by proof and the other 7,996 were tested |
@@ -201,7 +205,7 @@ python3 verification/verify_lens.py
 python3 action_side.py selftest
 ```
 
-Every statement in all three is an assertion, and each is followed by a *twin*: the nearest case in which it is false, which must fail. The same three commands run on every push. [`CHECKED.md`](CHECKED.md) lists each claim on this page with the command that produces it and what was worked by hand beyond the command passing.
+The three commands include comparisons with cases in which the claimed result changes. GitHub runs them on pull requests and pushes to `main`. [The verification record](CHECKED.md) identifies the executable comparisons, handwritten calculations and historical evidence behind the examples.
 
 ## The OEIS data is not here
 

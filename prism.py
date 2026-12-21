@@ -19,7 +19,7 @@ integer sequences and compares each with a copy of the OEIS that you supply.
 
     python3 prism.py scene 10 7
     python3 prism.py rules
-    python3 prism.py scan --oeis stripped.gz [--names names.gz] [--fetch CACHE | --entries DIR]
+    python3 prism.py scan --oeis stripped.gz [--names names.gz] [--entries DIR] [--fetch CACHE]
     python3 prism.py diverge RULE_A RULE_B --base B
     python3 prism.py residual RULE_A RULE_B --base B [--oeis stripped.gz]
     python3 prism.py index --oeis stripped.gz --out INDEX_FILE
@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import mmap
 import os
 import struct
@@ -293,8 +294,8 @@ def harmonics(b: int, n: int) -> list[dict]:
     """The two sides of 1/n in base b laid next to each other, one row per
     divisor d of the period.
 
-      number side   Phi_d(b), a factor of b^period - 1, and whether it holds
-                    a factor of n (then the block has less than all of it)
+      number side   Phi_d(b), its common factors with n, and whether the
+                    entire value still divides the block after division by n
       digit side    channel d of the digits at the first position, and whether
                     the channel is silent (zero at every position)
 
@@ -399,8 +400,8 @@ def alignments(b: int, n: int) -> dict:
       tableau     how often each digit occurs
       excluded    the digits that never occur
       ties        ordered pairs of distinct positions showing the same digit
-      separation  the least number of consecutive digits that tells every
-                  position apart from every other (read cyclically)
+      separation  the least positive window width that distinguishes the
+                  positions (read cyclically); a one-position period returns 1
       blocks      for each proper divisor t of the period, the sum of the
                   blocks of t digits, and the multiple of b^t - 1 it is, or
                   None when it is not a multiple. b^t - 1 is the block of t
@@ -454,12 +455,15 @@ def show_scene(s: dict) -> str:
             f = (f + " * " if fs else "") + f"[{left}: composite, no factor below 200000]"
         elif any(q >= _PROVEN_BELOW for q in fs):
             f += "   (largest factor passed a strong test, not a proof)"
-        mark = "   <- carries the modulus" if d in s["carries_modulus"] else ""
+        common = gcd(v, n)
+        mark = f"   (gcd with {n} = {common})" if common > 1 else ""
         L.append(f"              Phi_{d}({b}) = {v} = {f}{mark}")
     L.append(f"              product equals {b}^{m} - 1: {s['spectrum_product_is_whole']}")
     if s["half_turn_is_complement"]:
         L.append(f"  complement  {b}^{m // 2} = -1 (mod {n}): the second half of the block is the "
                  f"complement of the first; each pair of digits sums to {b - 1}: {s['halves_sum_to_all_top_digits']}")
+    elif n == 2:
+        L.append("  complement  -1 equals 1 modulo 2. The one-digit period has no two halves.")
     else:
         L.append(f"  complement  -1 is not a power of {b} modulo {n}: the block has no complementary halves")
     a = _alignments(s)
@@ -487,11 +491,16 @@ def show_scene(s: dict) -> str:
             side = "silent: Phi_%d(x) divides the digits as a polynomial" % d
             if q is not None:
                 side += ", other factor " + _show_poly(q)
+        elif h["channel"] == 0 and not h["silent"]:
+            side = "0 at the first position, nonzero elsewhere in the period"
         else:
             side = f"sounds, {h['channel']}"
             if d == 1:
                 side += "  (the digit sum)"
-        num = _short(h["phi"]) + ("" if h["divides_block"] else "  (the block has only part of it)")
+        num = _short(h["phi"])
+        if not h["divides_block"]:
+            common = gcd(h["phi"], s["repetend"])
+            num += f"  (gcd with block = {_short(common)})"
         L.append(f"              {d:>4} | {num} | {side}")
     return "\n".join(L)
 
@@ -616,7 +625,7 @@ RULES = {
                      lambda b, k: [cyclotomic(d, b) for d in range(1, k + 1)]),
     "full-period":  ("primes p whose expansion 1/p in base b has the longest possible period, p - 1",
                      lambda b, k: _take(b, k, lambda q: order(b, q) == q - 1)),
-    "half-turn":    ("primes p for which -1 is a power of b modulo p (complementary halves)",
+    "half-turn":    ("odd primes p for which -1 is a power of b modulo p (complementary halves)",
                      lambda b, k: _take(b, k, lambda q: q > 2 and order(b, q) % 2 == 0)),
     "odd-period":   ("primes p whose expansion 1/p in base b has odd period (no complementary halves)",
                      lambda b, k: _take(b, k, lambda q: order(b, q) % 2 == 1)),
@@ -626,7 +635,7 @@ RULES = {
                      lambda b, k: _take(b, k, lambda q: has_fourth_root(b, q))),
     "excluded-digits": ("a(n) = number of digits that never occur in the repeating block of 1/n, n coprime to b, n >= 2",
                      lambda b, k: [len(alignments(b, n)["excluded"]) for n in _coprime_from(b, k)]),
-    "separation":   ("a(n) = least number of consecutive digits of the repeating block of 1/n that tells every position apart, n coprime to b, n >= 2",
+    "separation":   ("a(n) = least positive window width distinguishing the positions of the repeating block of 1/n, n coprime to b, n >= 2",
                      lambda b, k: [alignments(b, n)["separation"] for n in _coprime_from(b, k)]),
     "separation-profile": ("a(n) = total unresolved ordered tie pairs summed across consecutive-digit widths 1..separation of the repeating block of 1/n, n coprime to b, n >= 2",
                      lambda b, k: [separation_profile(b, n)["total_ties"] for n in _coprime_from(b, k)]),
@@ -641,14 +650,14 @@ RULES = {
                      lambda b, k: [len(_silent_set(b, n)) for n in _coprime_from(b, k)]),
     "all-sounding": ("numbers n >= 2 coprime to b whose repeating block has period above 1 and no silent channel d > 1",
                      lambda b, k: _take_any(b, k, lambda n: order(b, n) > 1 and not _silent_set(b, n))),
-    "complement":   ("numbers n >= 2 coprime to b for which -1 is a power of b modulo n (complementary halves)",
+    "complement":   ("numbers n > 2 coprime to b for which -1 is a power of b modulo n (complementary halves)",
                      lambda b, k: _take_any(b, k, lambda n: _half_turn(b, n))),
     "hidden-silence": ("numbers n >= 2 coprime to b with a silent channel d > 1 that complementary halves do not account for",
                      lambda b, k: _take_any(b, k, lambda n: bool(_hidden(b, n)))),
-    "alternating-sum": ("a(j) = |d1 - d2 + d3 - ...| / (b + 1) over one period of 1/p, p the j-th prime that is 3 mod 4 and has full period in base b",
+    "alternating-sum": ("a(j) = |d1 - d2 + d3 - ...| / (b + 1) over one period of 1/p, p the j-th prime greater than 3 that is 3 mod 4 and has full period in base b",
                      lambda b, k: [abs(sum((-1) ** i * x for i, x in enumerate(scene(b, p)["digits"]))) // (b + 1)
                                    for p in _take(b, k, lambda q: q % 4 == 3 and q > 3 and order(b, q) == q - 1)]),
-    "class-number": ("a(j) = number of reduced binary quadratic forms of discriminant -p, p the j-th prime that is 3 mod 4 and has full period in base b",
+    "class-number": ("a(j) = number of reduced binary quadratic forms of discriminant -p, p the j-th prime greater than 3 that is 3 mod 4 and has full period in base b",
                      lambda b, k: [class_number(p) for p in _take(b, k, lambda q: q % 4 == 3 and q > 3 and order(b, q) == q - 1)]),
 }
 
@@ -826,14 +835,28 @@ def fetched_terms(a: str, cache: str, pause: float = 1.0) -> list[int] | None:
         return terms or None
 
 
-def residual(xs: list[int], ys: list[int]) -> tuple[list[int], list[int]]:
-    """What is left when two increasing lists are laid over each other: the
-    terms of the first that the second lacks, and the reverse, both taken only
-    up to where both lists reach. Where a rule and its look-alike part, this is
-    the part: it is a sequence in its own right and is kept, not dropped."""
-    top = min(xs[-1], ys[-1]) if xs and ys else 0
+def _residual_comparison(xs: list[int], ys: list[int]):
+    """Return the common upper bound, if available, and the two observed differences."""
+    if not xs or not ys:
+        return None, [], []
+    top = None
+    if all(all(a <= b for a, b in zip(row, row[1:])) for row in (xs, ys)):
+        top = min(xs[-1], ys[-1])
     sx, sy = set(xs), set(ys)
-    return ([t for t in xs if t <= top and t not in sy], [t for t in ys if t <= top and t not in sx])
+    left = [t for t in xs if t not in sy and (top is None or t <= top)]
+    right = [t for t in ys if t not in sx and (top is None or t <= top)]
+    return top, left, right
+
+
+def residual(xs: list[int], ys: list[int]) -> tuple[list[int], list[int]]:
+    """Terms observed on only one side, in their original order and multiplicity.
+
+    Two nondecreasing samples are compared through their common upper bound.
+    A decrease on either side makes this a comparison of the supplied samples.
+    An empty side leaves no range to compare.
+    """
+    _, left, right = _residual_comparison(xs, ys)
+    return left, right
 
 
 _M61 = (1 << 61) - 1
@@ -890,7 +913,18 @@ def build_index(catalogue: list[tuple[str, str]], probe: int = 10, starts: int =
         entries[place[k]] = e
         place[k] += 1
     return {"offsets": count, "entries": entries, "probe": probe, "starts": starts, "mask": mask,
-            "bits": bits, "num_sequences": len(catalogue)}
+            "bits": bits, "num_sequences": len(catalogue), "catalogue_digest": _catalogue_digest(catalogue)}
+
+
+def _catalogue_digest(catalogue: list[tuple[str, str]]) -> bytes:
+    """Identify the ordered catalogue rows independently of the gzip container."""
+    digest = hashlib.sha256()
+    for entry, terms in catalogue:
+        for field in (entry, terms):
+            raw = field.encode("utf-8")
+            digest.update(struct.pack("<Q", len(raw)))
+            digest.update(raw)
+    return digest.digest()
 
 
 # --------------------------------------------------------------------------- #
@@ -984,7 +1018,7 @@ def fold_form_run(data: bytes | bytearray | memoryview, max_passes: int = 16) ->
 
 
 _INDEX_MAGIC = b"PRISMIDX"
-_INDEX_VERSION = 1
+_INDEX_VERSION = 2
 _INDEX_PAGE = 4096
 _INDEX_HEADER = struct.Struct("<8sHHHHIIIIQQQQ")
 _INDEX_JUNCTION = struct.Struct("<IB3x")
@@ -1009,7 +1043,7 @@ class FlatIndex:
     objects on open: every bucket lookup reads its start/end offsets and entry
     slice straight from the mapped file."""
 
-    def __init__(self, path: str, verify: bool = True) -> None:
+    def __init__(self, path: str, verify: bool = True, *, catalogue=None) -> None:
         self.path = path
         self._fh = open(path, "rb")
         self._mm: mmap.mmap | None = None
@@ -1023,7 +1057,7 @@ class FlatIndex:
              file_size) = _INDEX_HEADER.unpack_from(self._mm, 0)
             if magic != _INDEX_MAGIC:
                 raise ValueError(f"bad flat index magic {magic!r} in {path}")
-            if version != _INDEX_VERSION:
+            if version not in (1, _INDEX_VERSION):
                 raise ValueError(f"unsupported flat index version {version} in {path}")
             if file_size != size:
                 raise ValueError(f"flat index size mismatch: header says {file_size}, file has {size}")
@@ -1034,7 +1068,8 @@ class FlatIndex:
             offsets_bytes = 4 * ((1 << bits) + 2)
             entries_bytes = 4 * num_entries
             fold_bytes = _INDEX_JUNCTION.size * fold_junctions
-            if (offsets_off != _INDEX_HEADER.size
+            digest_size = 32 if version == 2 else 0
+            if (offsets_off != _INDEX_HEADER.size + digest_size
                     or entries_off < _align16(offsets_off + offsets_bytes)
                     or fold_off < _align16(entries_off + entries_bytes)
                     or fold_off + fold_bytes != file_size):
@@ -1060,6 +1095,19 @@ class FlatIndex:
 
             if verify and not self.verify_fold():
                 raise ValueError(f"flat index failed fold-form reverse-walk verification: {path}")
+            if catalogue is not None:
+                if self.num_sequences != len(catalogue):
+                    raise ValueError(f"flat index holds {self.num_sequences} sequences, catalogue has {len(catalogue)}")
+                if version == 2:
+                    matches = self._mm[_INDEX_HEADER.size:offsets_off] == _catalogue_digest(catalogue)
+                else:
+                    # Legacy files have no source identity. Compare the actual row placements.
+                    expected = build_index(catalogue, probe, starts, bits)
+                    with memoryview(self._mm) as mv:
+                        matches = (mv[offsets_off:offsets_off + offsets_bytes] == _le_u32_bytes(expected["offsets"])
+                                   and mv[entries_off:entries_off + entries_bytes] == _le_u32_bytes(expected["entries"]))
+                if not matches:
+                    raise ValueError("flat index does not match this catalogue; build a new index for these rows")
         except Exception:
             self.close()
             raise
@@ -1070,7 +1118,7 @@ class FlatIndex:
         if self._mm is None:
             raise ValueError("flat index is closed")
         with memoryview(self._mm) as mv:
-            digests = _page_digests(mv, self.offsets_off, self.fold_off)
+            digests = _page_digests(mv, _INDEX_HEADER.size, self.fold_off)
         junctions = [
             _INDEX_JUNCTION.unpack_from(self._mm, self.fold_off + i * _INDEX_JUNCTION.size)
             for i in range(self.fold_junctions)
@@ -1126,11 +1174,13 @@ def write_index(index: dict, path: str) -> dict:
     off_pad = bytes(_align16(len(off_raw)) - len(off_raw))
     ent_pad = bytes(_align16(len(ent_raw)) - len(ent_raw))
 
-    offsets_off = _INDEX_HEADER.size
+    # A caller supplying an older in-memory index can still write a version 1 file.
+    catalogue_digest = index.get("catalogue_digest", b"")
+    offsets_off = _INDEX_HEADER.size + len(catalogue_digest)
     entries_off = offsets_off + len(off_raw) + len(off_pad)
     fold_off = entries_off + len(ent_raw) + len(ent_pad)
 
-    body = off_raw + off_pad + ent_raw + ent_pad
+    body = catalogue_digest + off_raw + off_pad + ent_raw + ent_pad
     with memoryview(body) as mv:
         digests = _page_digests(mv, 0, len(body))
     junctions, final_acc = fold_form_pass(digests)
@@ -1140,7 +1190,7 @@ def write_index(index: dict, path: str) -> dict:
     fold_meta = (final_acc & 0xFF) | ((run["depth"] & 0xFF) << 8) | ((run["root_acc"] & 0xFF) << 16)
 
     header = _INDEX_HEADER.pack(
-        _INDEX_MAGIC, _INDEX_VERSION, probe, starts, bits,
+        _INDEX_MAGIC, _INDEX_VERSION if catalogue_digest else 1, probe, starts, bits,
         num_sequences, num_entries, len(junctions), fold_meta,
         offsets_off, entries_off, fold_off, file_size,
     )
@@ -1162,9 +1212,9 @@ def write_index(index: dict, path: str) -> dict:
     }
 
 
-def open_index(path: str, verify: bool = True) -> FlatIndex:
-    """Open a flat-file index on disk directly in place via `mmap`."""
-    return FlatIndex(path, verify=verify)
+def open_index(path: str, verify: bool = True, *, catalogue=None) -> FlatIndex:
+    """Open a mapped index. Supply the catalogue to check that its row placements apply."""
+    return FlatIndex(path, verify=verify, catalogue=catalogue)
 
 
 def index_lookup(index: dict | FlatIndex, catalogue: list[tuple[str, str]], run: list[int], key: int | None = None):
@@ -1187,12 +1237,12 @@ def index_lookup(index: dict | FlatIndex, catalogue: list[tuple[str, str]], run:
 
 
 def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict | FlatIndex, enough: int = 20) -> list[dict]:
-    """Every position of OUR sequence at which some catalogued sequence
-    begins, and then matches ours to the end of its listed terms, `enough`
-    terms or more that say something. The plain search tries our first four
-    positions only; this tries them all, the window's fingerprint rolling
-    forward one term at a time. A hit at position j > 4 is a catalogued
-    sequence that is ours with its first j - 1 terms left off."""
+    """Compare every rule start with each indexed start in a catalogue row.
+
+    A hit requires agreement over the entire overlap, at least `enough`
+    terms, and informative values. Either list can end first. The returned
+    positions are one-based within the generated list and the listed row.
+    """
     probe = index.probe if isinstance(index, FlatIndex) else index["probe"]
     out = []
     if len(terms) < probe:
@@ -1211,7 +1261,7 @@ def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict | Flat
 
 
 def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10,
-             skips: tuple[int, ...] = (0, 1, 2, 3), extend=None) -> list[dict]:
+             skips: tuple[int, ...] = (0, 1, 2, 3), extend=None, *, enough: int = 20) -> list[dict]:
     """Every catalogued sequence that contains a run of `probe` of our terms,
     compared with ours term by term for as far as both go.
 
@@ -1231,6 +1281,9 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
     """
     hits = []
     extensions = {}
+    # Twenty listed terms already qualify a late start for a longer lookup.
+    # A lower verdict threshold makes shorter starts consequential as well.
+    late_lookup_minimum = min(20, enough)
     for skip in skips:
         run = terms[skip:skip + probe]
         if len(run) < probe:
@@ -1249,7 +1302,7 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
                 agree = probe
                 while agree < overlap and terms[skip + agree] == observed[at + agree]:
                     agree += 1
-                if extend and agree == overlap < len(terms) - skip and (at <= 3 or agree >= 20):
+                if extend and agree == overlap < len(terms) - skip and (at <= 3 or agree >= late_lookup_minimum):
                     if a not in extensions:
                         extensions[a] = _shared_extension(theirs, extend(a), len(terms))
                     if len(extensions[a]) > len(theirs):
@@ -1293,34 +1346,18 @@ def _examples_by_entry(hits):
 
 
 def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, slack: int = 3) -> str:
-    """CONSTANT, AGREES, TIED, UNDECIDED or ABSENT.
+    """Classify this rule and base using the supplied finite comparisons.
 
-    CONSTANT   our terms are all one value: the rule says nothing in this
-               base, and a constant run is in thousands of sequences.
-    AGREES     some catalogued sequence matches every term that could be
-               compared, `enough` or more of them, and the match says enough
-               to mean something (see says_little). It still does not mean
-               the two are the same sequence; it means no difference was
-               found in that many terms.
-    TIED       every such match is with a catalogued sequence that matches
-               another of our rules as well, whose own list is different (see
-               mark_ties). Its terms cannot say which of the two it is.
-    UNDECIDED  a catalogued sequence lines up with ours from its own start
-               and matches as far as its terms go, but that is fewer than
-               `enough` terms. More of its terms are needed (--fetch or
-               --entries).
-    ABSENT     no catalogued sequence is found to be this one: every one that
-               lines up with ours goes on to differ, or none shares a run at
-               all. The nearest is reported with the term where it parts.
+    CONSTANT   The supplied terms contain at most one distinct value.
+    AGREES     At least one untied placement agrees over its full overlap,
+               reaches `enough` terms and passes the frequency threshold.
+    TIED       All placements meeting those criteria have competing rules.
+    UNDECIDED  With no qualifying placement, an agreement through the
+               available terms remains within `slack` of the catalogue start.
+    ABSENT     All other outcomes, including a short match deep in a row.
 
-    Lining up matters. Each rule here starts at its natural first index, so a
-    catalogued sequence that IS the rule starts within a few terms of where
-    ours does (`slack`). When our opening run turns up only deep inside a
-    catalogued sequence, at the tail of its listed terms, that sequence has
-    earlier terms ours has no counterpart for: it is not the same sequence
-    from the start, and a short tail match of small numbers is what chance
-    produces. Such a hit counts toward AGREES only if it then agrees on
-    `enough` terms; it never makes a verdict UNDECIDED."""
+    A finite verdict describes this catalogue, these starts and these terms.
+    """
     if terms is not None and len(set(terms)) <= 1:
         return "CONSTANT"
     same = [h for h in hits if h["differs_at"] is None]
@@ -1336,13 +1373,13 @@ def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, 
 
 
 def says_little(terms: list[int], start: int, length: int, bits: int = 40) -> bool:
-    """Whether agreeing with `length` of our terms from `start` says less than
-    `bits` bits. Each term is weighed by how common its value is among our
-    own terms: matching a value that makes up half of them says one bit,
-    matching a value that occurs once in 150 says about seven. Twenty terms
-    of 1s and 2s can be matched by chance somewhere among 400,000 catalogued
-    sequences; twenty distinct primes cannot. Integer arithmetic only: the
-    chance is (product of the counts) / (number of terms)^length."""
+    """Score a run using the empirical frequencies in the supplied rule terms.
+
+    Under independent draws from those frequencies, the weight of the run
+    is the product of its term frequencies. Compare that weight with
+    2**(-bits) using integers. The score makes no distributional claim
+    about actual catalogue rows or about terms beyond the sample.
+    """
     count: dict[int, int] = {}
     for t in terms:
         count[t] = count.get(t, 0) + 1
@@ -1869,11 +1906,19 @@ def selftest() -> int:
     expect("its spectrum is 9, 11, 111, 91 and multiplies to 999999",
            [v for _, v in s["spectrum"]] == [9, 11, 111, 91] and s["spectrum_product_is_whole"])
     expect("only Phi_6 carries the 7", s["carries_modulus"] == [6])
+    rows21 = harmonics(10, 21)
+    expect("in 1/21 the factors 9 and 111 share 3 with the denominator and both divide 47619; 91 shares 7 and does not",
+           [(row["phi"], row["divides_block"]) for row in rows21 if row["holds_modulus"]]
+           == [(9, True), (111, True), (91, False)])
     expect("its halves are complements: 142 + 857 = 999",
            s["half_turn_is_complement"] and s["halves_sum_to_all_top_digits"] and 142 + 857 == 999)
     t = scene(10, 3)
     expect("twin: 1/3 has period 1 and no complementary halves",
            t["period"] == 1 and not t["half_turn_is_complement"])
+    one_place = scene(3, 2)
+    expect("1/2 in base 3 has the single self-complementary digit 1 and no half-period",
+           one_place["digits"] == [1] and not one_place["half_turn_is_complement"]
+           and "-1 equals 1 modulo 2" in show_scene(one_place))
     u = scene(10, 37)
     expect("twin: 1/37 has odd period 3 (027) and no complementary halves",
            u["period"] == 3 and u["digits"] == [0, 2, 7] and not u["half_turn_is_complement"])
@@ -1945,6 +1990,11 @@ def selftest() -> int:
                for values in ([((j*j + 5*j + 3) % 17) - 8 for j in range(m)],
                               [(-1)**j for j in range(m)], [0] * m)))
     p7 = prism(scene(10, 7)["digits"])
+    binary_fifteenth = scene(2, 15)
+    expect("channel 4 of binary 0001 vanishes at the printed start and takes both signs at other starts",
+           prism(binary_fifteenth["digits"])[4] == [0, -2, 0, 2]
+           and "4 | 5  (gcd with block = 1) | 0 at the first position, nonzero elsewhere in the period"
+           in show_scene(binary_fifteenth))
     expect("the digits 1 4 2 8 5 7 through the prism: channel 1 is 27 at every origin, channel 2 is -11, 11 alternating, "
            "channel 3 is silent, channel 6 is -10 -14 -4 10 14 4",
            p7 == {1: [27] * 6, 2: [-11, 11] * 3, 3: [0] * 6, 6: [-10, -14, -4, 10, 14, 4]})
@@ -1968,11 +2018,17 @@ def selftest() -> int:
     expect("the factor 111 of 142857 is written in its digits: x^5+4x^4+2x^3+8x^2+5x+7 = (x^2+x+1)(x^3+3x^2-2x+7), "
            "and 1000+300-20+7 = 1287 = 142857/111",
            written_in_digits([1, 4, 2, 8, 5, 7], 3) == [1, 3, -2, 7] and 1287 * 111 == 142857)
-    expect("twin: the factor 11 is not: x + 1 does not divide that polynomial; it leaves 11, which is why channel 2 sounds 11",
-           written_in_digits([1, 4, 2, 8, 5, 7], 2) is None and 1 - 4 + 2 - 8 + 5 - 7 == -11)
+    seventh_digits = scene(10, 7)["digits"]
+    expect("at the printed start of 142857 the descending polynomial leaves +11 on division by x+1, "
+           "and channel 2 reads -11",
+           poly_divmod(seventh_digits, [1, 1])[1] == [11] and prism(seventh_digits)[2][0] == -11)
     expect("complementary halves force every channel d > 1 dividing half the period to be silent",
            all(silent(scene(b, n)["digits"], d) for b, n in small if _half_turn(b, n)
                for d in divisors(order(b, n) // 2) if d > 1))
+    eleventh_digits = scene(10, 11)["digits"]
+    expect("the complementary digits 09 have period two: channel 1 reads 9 at both starts "
+           "and channel 2 changes sign",
+           eleventh_digits == [0, 9] and prism(eleventh_digits) == {1: [9, 9], 2: [-9, 9]})
     expect("a silent channel d > 1 means Phi_d(b) divides the block",
            all(h["divides_block"] for b, n in small for h in harmonics(b, n) if h["silent"] and h["d"] > 1))
     expect("the remainders have exactly the silent channels the digits have: silence belongs to the walk, not to the "
@@ -2038,11 +2094,11 @@ def selftest() -> int:
     expect("silence without complementary halves begins, in base 10, at 39, 63, 69, 117, 129",
            generate("hidden-silence", 10, 5) == [39, 63, 69, 117, 129])
     seven = (2, 3, 5, 6, 7, 10, 12)
-    expect("the alternating digit sum of 1/p, divided by base + 1, is the class number of discriminant -p, "
-           "for the first 40 full-period primes that are 3 mod 4 in each of seven bases (a theorem of Girstmair)",
+    expect("the magnitude of the alternating digit sum divided by base + 1 equals the class number "
+           "for the first 40 full-period primes p > 3 congruent to 3 mod 4 in each of seven bases (Girstmair)",
            all(generate("alternating-sum", b, 40) == generate("class-number", b, 40) for b in seven))
-    expect("so for 1/7 in base 10 channel 2 is 11 x 1: the factor 11 of 142857 times the class number of -7",
-           generate("alternating-sum", 10, 1) == [1] and class_number(7) == 1 and class_number(23) == 3
+    expect("channel 2 starts at -11 for decimal 1/7; its magnitude divided by 11 gives class number 1",
+           p7[2][0] == -11 and generate("alternating-sum", 10, 1) == [1] and class_number(7) == 1 and class_number(23) == 3
            and class_number(47) == 5 and class_number(71) == 7)
     expect("twin: for a full-period prime that is 1 mod 4, such as 17, channel 2 is silent and the alternating sum is 0",
            silent(scene(10, 17)["digits"], 2) and sum((-1) ** i * x for i, x in enumerate(scene(10, 17)["digits"])) == 0)
@@ -2199,6 +2255,18 @@ def selftest() -> int:
            and verdict(confront(mine, tail), terms=mine) == "ABSENT")
     expect("twin: the same fourteen terms at the start of a catalogued sequence leave it UNDECIDED, as above",
            confront(mine, short)[0]["at"] == 0 and verdict(confront(mine, short), terms=mine) == "UNDECIDED")
+    # At a lower agreement threshold the same late start can now count.
+    # Consult its available continuation before reporting an agreement.
+    listed_tail = list(map(int, tail[0][1].strip(",").split(",")))
+    for next_term, expected in ((mine[14], "AGREES"), (99, "ABSENT")):
+        hits = confront(mine, tail, skips=(0,), extend=lambda _: listed_tail + [next_term], enough=14)
+        expect(f"the fifteenth term {next_term} settles the fourteen-term tail",
+               hits[0]["source"] == "long" and verdict(hits, 14, mine) == expected)
+    prefix = [80, 81, 82, 83]
+    twenty = [("A900021", "," + ",".join(map(str, prefix + mine[:20])) + ",")]
+    hits = confront(mine, twenty, skips=(0,), extend=lambda _: prefix + mine[:30], enough=30)
+    expect("twenty listed terms can still lead to thirty verified terms at a late start",
+           hits[0]["agree"] == 30 and verdict(hits, 30, mine) == "AGREES")
     ones_twos = [1, 1, 2, 1, 1, 1, 2, 1, 1, 2] * 15
     primes_150 = _take(10, 150, lambda q: True)
     expect("weighing agreement by what it says: twenty of our terms that are all 1s and 2s say fewer than 40 bits; "
@@ -2305,11 +2373,12 @@ def selftest() -> int:
         idx_big = build_index(cat3, bits=12)
         idx_path = os.path.join(tmpdir, "test.pidx")
         meta = write_index(idx_big, idx_path)
-        with open_index(idx_path, verify=True) as flat:
+        with open_index(idx_path, catalogue=cat3) as flat:
             flat_hits = sorted(index_lookup(flat, cat3, rule_x[:10]))
             flat_deep = index_lookup(flat, cat3, primes_150[8:18])
             flat_seen = where(rule_x, cat3, flat)
             flat_entries_off = flat.entries_off
+            flat_offsets_off = flat.offsets_off
             flat_ok = (
                 meta["file_size"] == os.path.getsize(idx_path) == flat.file_size
                 and meta["pages"] >= 4
@@ -2323,17 +2392,27 @@ def selftest() -> int:
         expect("the flat-file mmap index read in place matches the in-memory index on every lookup and where-scan, "
                "and passes fold-form reverse-walk verification across multiple pages", flat_ok)
 
-        def _open_fails(p: str) -> bool:
+        def _open_fails(p: str, catalogue=None) -> bool:
             try:
-                with open_index(p, verify=True):
+                with open_index(p, catalogue=catalogue):
                     return False
             except ValueError:
                 return True
 
         raw_idx = bytearray(open(idx_path, "rb").read())
+        legacy_path = os.path.join(tmpdir, "legacy.pidx")
+        legacy = idx_big.copy()
+        del legacy["catalogue_digest"]
+        write_index(legacy, legacy_path)
+        with open_index(legacy_path, catalogue=cat3) as flat:
+            legacy_hits = sorted(index_lookup(flat, cat3, rule_x[:10]))
+        swapped = cat3[::-1]
+        expect("a valid index belongs to its catalogue: both formats accept the matching rows "
+               "and reject the same rows in reverse order",
+               legacy_hits == by_scan and _open_fails(idx_path, swapped) and _open_fails(legacy_path, swapped))
         bad_offset = os.path.join(tmpdir, "bad_offset.pidx")
         tampered_off = bytearray(raw_idx)
-        tampered_off[64 + 4] ^= 0x01
+        tampered_off[flat_offsets_off + 4] ^= 0x01
         with open(bad_offset, "wb") as fh:
             fh.write(tampered_off)
         bad_entry = os.path.join(tmpdir, "bad_entry.pidx")
@@ -2352,6 +2431,9 @@ def selftest() -> int:
         expect("twin: flipping one bit in offsets or entries, corrupting the magic, or truncating the file is refused on open",
                _open_fails(bad_offset) and _open_fails(bad_entry) and _open_fails(bad_magic) and _open_fails(bad_trunc))
     only_x, only_y = residual([3, 5, 11, 13, 17, 19, 29], [3, 5, 7, 11, 13, 19, 23, 31])
+    expect("a decreasing sample can revisit a smaller term; its last value is no upper bound",
+           _residual_comparison([0, 0, 1, 0], [3, 27, 1, 9]) == (None, [0, 0, 0], [3, 27, 9])
+           and _residual_comparison([], [-2, 0]) == (None, [], []))
     expect("the residual of two lists is each side's terms the other lacks, up to where both reach: "
            "17 and 29 on one side, 7 and 23 on the other (31 lies beyond the first list)",
            (only_x, only_y) == ([17, 29], [7, 23]))
@@ -2366,7 +2448,7 @@ def selftest() -> int:
            and all(residual(generate("half-turn", b, 200), generate("no-fourth-root", b, 200))[0] for b in (2, 3, 5, 10)))
     expect("the period over coprime moduli only: in base 10 it begins 1, 6, 1, 2, 6, 16, 18 (n = 3, 7, 9, 11, 13, 17, 19)",
            generate("period-coprime", 10, 7) == [1, 6, 1, 2, 6, 16, 18])
-    expect("a rule whose terms are all one value is CONSTANT whatever the catalogue holds: it says nothing there",
+    expect("a sample with only one value receives CONSTANT regardless of the catalogue",
            verdict(confront([0] * 50, cat2), terms=[0] * 50) == "CONSTANT"
            and generate("excluded-digits", 2, 60) == [0] * 60)
     expect("twin: a run found nowhere is ABSENT", verdict(confront([2, 71, 828, 18, 28, 45, 90, 4, 5, 23], cat2)) == "ABSENT")
@@ -2472,7 +2554,7 @@ def main(argv=None) -> int:
     ix.add_argument("--probe", type=int, default=10, help="length of indexed windows")
     ix.add_argument("--starts", type=int, default=4, help="starting positions indexed per sequence")
     ix.add_argument("--bits", type=int, default=20, help="address width in bits (2^bits buckets)")
-    wh = sub.add_parser("where", help="every position of each rule's sequence at which a catalogued sequence begins")
+    wh = sub.add_parser("where", help="report matching catalogue placements beyond the first four rule positions")
     wh.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
     wh.add_argument("--index", help="optional flat index file: read in place via mmap if it exists, or written there if not")
     wh.add_argument("--bases", default="2,3,5,6,7,10,12")
@@ -2524,14 +2606,9 @@ def main(argv=None) -> int:
                 built = build_index(catalogue)
                 write_index(built, a.index)
             try:
-                flat = open_index(a.index, verify=True)
+                flat = open_index(a.index, verify=True, catalogue=catalogue)
             except ValueError as exc:
                 print(exc)
-                return 2
-            if flat.num_sequences != len(catalogue):
-                print(f"flat index {a.index} holds {flat.num_sequences} sequences, "
-                      f"but {a.oeis} holds {len(catalogue)}")
-                flat.close()
                 return 2
             index: dict | FlatIndex = flat
             print(f"index (mmap in place): {flat.num_entries} windows of {flat.num_sequences} sequences "
@@ -2541,26 +2618,33 @@ def main(argv=None) -> int:
             print(f"index: {len(index['entries'])} windows of {len(catalogue)} sequences, addressed by content")
         try:
             found = 0
+            matched_entries = set()
             for rule in RULES:
                 for b in [int(x) for x in a.bases.split(",")]:
                     terms = generate(rule, b, a.terms)
                     for h in where(terms, catalogue, index):
                         if h["ours_from"] > 4:              # the first four positions are the scan's own
                             found += 1
-                            print(f"  {rule}, base {b}: from our term {h['ours_from']} on, it is {h['a']} "
-                                  f"(from its term {h['theirs_from']}), on all {h['agree']} terms compared")
-            print(f"{found} catalogued sequence(s) begin inside one of ours, beyond its first four terms")
+                            matched_entries.add(h["a"])
+                            print(f"  {rule}, base {b}: rule term {h['ours_from']} and {h['a']} listed "
+                                  f"term {h['theirs_from']} agree for all {h['agree']} terms compared")
+            print(f"Matching placements beyond rule position 4    {found}")
+            print(f"Distinct catalogue entries                    {len(matched_entries)}")
         finally:
             if flat is not None:
                 flat.close()
         return 0
     if a.cmd == "residual":
         xs, ys = generate(a.rule_a, a.base, a.terms), generate(a.rule_b, a.base, a.terms)
-        only_a, only_b = residual(xs, ys)
+        top, only_a, only_b = _residual_comparison(xs, ys)
+        if not xs or not ys:
+            print(f"No common range to compare. Generated {len(xs)} and {len(ys)} terms.")
+            return 0
+        scope = f"through {top} in the two sampled prefixes" if top is not None else "in the sampled prefixes"
         catalogue = load_terms(a.oeis) if a.oeis else None
         for name, other, left in ((a.rule_a, a.rule_b, only_a), (a.rule_b, a.rule_a, only_b)):
-            print(f"base {a.base}: in '{name}' and not in '{other}', {len(left)} term(s) up to "
-                  f"{min(xs[-1], ys[-1]) if xs and ys else 0}: {', '.join(map(str, left[:24]))}"
+            print(f"base {a.base}: in '{name}' and not in '{other}', {len(left)} term(s) "
+                  f"{scope}: {', '.join(map(str, left[:24]))}"
                   + (", ..." if len(left) > 24 else ""))
             if catalogue is not None and len(left) >= 10:
                 hits = confront(left, catalogue)
@@ -2641,8 +2725,8 @@ def main(argv=None) -> int:
         per = {}
         for rule in RULES:
             terms = generate(rule, b, n_terms)
-            # A constant list is not looked up at all: its run is in thousands of sequences and says nothing.
-            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if use_long else None)
+            # Skip the catalogue lookup when all generated terms agree.
+            per[rule] = (terms, confront(terms, catalogue, a.probe, extend=extend if use_long else None, enough=a.enough)
                          if len(terms) >= a.probe and len(set(terms)) > 1 else [])
         mark_ties(per, a.enough)
         for rule in RULES:
@@ -2660,7 +2744,7 @@ def main(argv=None) -> int:
             tails = len(hits) - len(lined)
             near = max((h for h in lined if h["differs_at"] is not None), key=lambda h: h["agree"], default=None)
             if v == "CONSTANT":
-                print(f"           every one of the {len(terms)} terms is {terms[0]}: the rule says nothing in this base")
+                print(f"           all {len(terms)} generated terms equal {terms[0]}; catalogue lookup skipped")
             elif v == "AGREES":
                 for h in _examples_by_entry(h for h in strong if not h.get("tied")):
                     print(f"           {h['a']} agrees on all {h['agree']} terms compared"
