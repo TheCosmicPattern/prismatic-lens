@@ -1,5 +1,7 @@
 # The length of a reduction track is a digit sum
 
+> **Navigation:** [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern) › [`prismatic-lens`](README.md) › **`NOTE_reduction_tracks.md`** · [Proofs](proof/PROOF.md) · [Verification Record](CHECKED.md)
+
 A short result this program led to, with its proof. It concerns two sequences in the OEIS, A179382 and A179787, and every base beyond them.
 
 ## Statement
@@ -46,17 +48,17 @@ Let b and x be as above, but start from **any** positive integer y. Use represen
 
 Proof: choose any representative r in O not divisible by b. Such an r exists because iterating predecessor divisions through representatives all divisible by b would strictly decrease positive integers forever. Run the long-division orbit backwards. The proof above holds unchanged: each positive digit d accounts for d additions, and a chain of zero digits costs none. The intermediate states r'+j x for j≥1 before the final division exceed x. Their underlying residue identifies r' uniquely; different j give distinct states. Hence no premature return to the chosen representative is possible. All b-free representatives of O occur on the resulting simple cycle.
 
-For a b-free starting value y>x, there is a unique j in 1,...,b−1 such that b divides y+j x. The track performs those j additions (no earlier division), then divides by at least b; the new value y' satisfies
+For a $b$-free starting value $y > x$, there is a unique $j \in \{1, \ldots, b-1\}$ such that $b$ divides $y + j x$. The track performs those $j$ additions (no earlier division), then divides by at least $b$; the new value $y'$ satisfies
 
-    y' ≤ (y+(b−1)x)/b = x+(y−x)/b.
+$$y' \le \frac{y + (b - 1)x}{b} = x + \frac{y - x}{b}.$$
 
-The positive integer excess over x therefore eventually disappears, so the track reaches a b-free representative at most x. A starting value divisible by b needs only the initial track step to become b-free. Throughout, addition of x and division by a power of b preserve membership in the same modular orbit because b is invertible modulo x. This proves both entry into the cycle and the impossibility of moving to another basin. The zero-residue orbit has digit b−1 and the cycle x,2x,...,(b−1)x.
+The positive integer excess over $x$ therefore eventually disappears, so the track reaches a $b$-free representative at most $x$. A starting value divisible by $b$ needs only the initial track step to become $b$-free. Throughout, addition of $x$ and division by a power of $b$ preserve membership in the same modular orbit because $b$ is invertible modulo $x$. This proves both entry into the cycle and the impossibility of moving to another basin. The zero-residue orbit has digit $b - 1$ and the cycle $x, 2x, \ldots, (b - 1)x$.
 
 Consequently the number of cycles is
 
-    sum over d|x of phi(x/d)/ord_(x/d)(b),
+$$\sum_{d \mid x} \frac{\varphi(x/d)}{\operatorname{ord}_{x/d}(b)},$$
 
-with phi(1)=ord_1(b)=1. Indeed each gcd class gcd(r,x)=d is carried to the units modulo x/d, whose multiplication orbits all have the order of b as their length. The actual track period is generally different from the multiplication orbit length.
+with $\varphi(1) = \operatorname{ord}_1(b) = 1$. Indeed each gcd class $\gcd(r, x) = d$ is carried to the units modulo $x/d$, whose multiplication orbits all have the order of $b$ as their length. The actual track period is generally different from the multiplication orbit length.
 
 This is an all-starting-value closure of the *add-and-reduce* system. The decreasing excess after each division, not the finite residue orbit alone, proves eventual arrival. For x=7,b=3 the two residue orbits are {1,2,3,4,5,6} and {7}, with track periods 6 and 2. It is an exact contrasting scene for [Collatz](https://github.com/TheCosmicPattern/collatz/blob/main/COLLATZ_COMBINED_CLOSURE.md): its odd step multiplies the actual value, and the same decreasing-excess argument no longer follows. The arithmetic of an attained return can therefore be supplied without pretending the two dynamics are conjugate.
 
