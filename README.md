@@ -1,12 +1,12 @@
 # Prismatic Lens — Digits, Carries, Cyclotomic Channels & Competing Sequence Rules
 
-> **Location:** [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern) › Scale II (Data, Graph & Signal) › **`prismatic-lens`** · **Resolution:** Exact Integer CLI & Permutation Toolkit · **Mode:** Explore & Prove · **Peers:** [`collatz`](https://github.com/TheCosmicPattern/collatz) (contrasts `NOTE_reduction_tracks.md`) · [`dossiers`](https://github.com/TheCosmicPattern/dossiers) (`OP_20` radix-from-spacing) · [`Rubicon`](https://github.com/TheCosmicPattern/Rubicon) (Hamming chart) · [`relational-distinction`](https://github.com/TheCosmicPattern/relational-distinction) (`BBᵀ = 4I + 11J`)
+> **Navigation:** [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern) › [Scene Atlas: Every digit participating](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/ATLAS.md#what-changes-when-every-digit-can-participate) › **`prismatic-lens`** · [`proof/PROOF.md`](proof/PROOF.md) · [`CHECKED.md`](CHECKED.md) · [`NOTE_reduction_tracks.md`](NOTE_reduction_tracks.md) · Peers: [`collatz`](https://github.com/TheCosmicPattern/collatz) · [`dossiers`](https://github.com/TheCosmicPattern/dossiers) · [`Rubicon`](https://github.com/TheCosmicPattern/Rubicon) · [`relational-distinction`](https://github.com/TheCosmicPattern/relational-distinction)
 
-**Retaining division remainders and cyclotomic channels separates genuine polynomial structure from radix carries and exposes look-alike sequence rules that agree for `53` terms before splitting.** Inside [`TheCosmicPattern`](https://github.com/TheCosmicPattern/TheCosmicPattern)'s 16-repository loop, `prismatic-lens` is a zero-dependency Python `3.9+` exact-integer toolkit for arbitrary-base repeating expansions, cyclotomic channels, permutation actions (`S_8`, `GL(4,2)`, 30 Fano planes), and content-addressed OEIS archive searches.
+**Two sequence rules agree for `53` terms and then diverge at term `54` (`449` vs. `457`), and on `1/7 = 0.(142857)` integer channels separate the polynomial factor `111` from the radix-carry factor `11`.** This zero-dependency Python `3.9+` exact-integer toolkit follows the remainder orbit rather than treating printed digits as the object itself — covering arbitrary-base repeating expansions, cyclotomic channels, permutation actions (`S_8`, `GL(4,2)`, 30 Fano planes), and content-addressed OEIS archive searches.
 
 ---
 
-## Headline Findings
+## Outstanding Findings
 
 Every theorem and finite count below is verified directly by `prism.py selftest`, `verification/verify_lens.py`, and `action_side.py selftest`:
 
