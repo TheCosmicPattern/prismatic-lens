@@ -750,8 +750,85 @@ ok("13c-twin", abelian_order_census_xor(unit_group_factors(7)) == 0
    and abelian_order_census_xor((9, 5)) % 2 == 1,
    "order-census XOR twins: n=7 (Syl_2=C_2) -> 0, n=21 (Syl_2=C_2^2) -> 6 == 2 (mod 4), odd C_9 x C_5 -> odd")
 
+
+def check_binary_plane_trap_and_d3_saturation():
+    plane_a = {1, 2, 4}
+    plane_b = {3, 5, 6}
+    # Every power-of-two radix b = 2^k stays in Plane A = {1,2,4} mod 7, while 10 == 3 mod 7 in Plane B
+    if not all((pow(2, k_exp, 7) in plane_a) for k_exp in range(1, 25)):
+        return False
+    if (10 % 7) not in plane_b:
+        return False
+    # Desarguesian saturation 2d == 2^d - 2 holds uniquely at d = 3 across 1..30; d=4 fails since 14 !| 8
+    sat_ds = [d for d in range(1, 31) if 2 * d == (1 << d) - 2]
+    phi15 = sum(1 for u in range(1, 15) if gcd(u, 15) == 1)
+    return sat_ds == [3] and phi15 == 8 and (phi15 % 14 != 0)
+
+
+ok("13d", check_binary_plane_trap_and_d3_saturation(),
+   "Three-axis de-centering: all 2^k mod 7 in Plane A={1,2,4} vs 10==3 in Plane B={3,5,6}; 2d=2^d-2 uniquely at d=3 (14 !| 8 at d=4)")
+ok("13d-twin", (8 % 7) in {1, 2, 4} and (16 % 7) in {1, 2, 4} and (3 % 7) in {3, 5, 6},
+   "binary/hex twins: octal 8==1 and hex 16==2 stay trapped on Plane A, while base 3 exchanges A <-> B")
+
+
+def check_mask61_and_excised_sigma14():
+    q7 = [(10 * x) // 7 for x in range(7)]
+    orb = [pow(10, j, 7) for j in range(6)]
+    mask61 = 0b0111101
+    elems = [x for x in range(7) if (mask61 >> x) & 1]
+    u_raw = tuple(sum(q7[(x * step) % 7] for x in elems) for step in orb)
+    sig_sum = sum(elems)
+    word6 = 142857 * sig_sum - 999999 * (0 if sig_sum <= 7 else (1 if sig_sum <= 13 else 2))
+    d_vis = tuple(int(ch) for ch in f"{word6:06d}")
+    c_vec = tuple(2 for _ in range(6))
+    if d_vis != (0, 0, 0, 0, 0, 0) or u_raw != (18, 18, 18, 18, 18, 18):
+        return False
+    if not all(u_raw[j] == d_vis[j] + 10 * c_vec[j] - c_vec[(j + 1) % 6] for j in range(6)):
+        return False
+    # 42 directed edges (u != v): Sigma hits 14 levels missing 14, max fiber 6 at Sigma=9; (Sigma, Delta) bijects 42/42
+    sigma_counts = {}
+    pairs = set()
+    for u in range(7):
+        for v in range(7):
+            if u != v:
+                s_val, d_val = q7[u] + q7[v], q7[v] - q7[u]
+                sigma_counts[s_val] = sigma_counts.get(s_val, 0) + 1
+                pairs.add((s_val, d_val))
+    return (len(sigma_counts) == 14 and 14 not in sigma_counts
+            and sigma_counts[9] == 6 and len(pairs) == 42)
+
+
+ok("13e", check_mask61_and_excised_sigma14(),
+   "Mask 61 puts 100% of state in carries c=(2..2), U=(18..18) behind d_vis=(0..0); (Sigma,Delta) separates all 42 edges where Sigma omits 14")
+ok("13e-twin", ((10 * 5) // 7) + ((10 * 5) // 7) == 14 and 5 == 5,
+   "excised-diagonal twin: Sigma=14 arises solely on the excised diagonal u=v=5 (Delta=0)")
+
+
+def check_composite_terminal_kernel_kn():
+    kernel_hits = 0
+    for bb in (2, 6, 10):
+        for mm in range(2, 21):
+            for depth in (1, 2, 3):
+                bn = bb ** depth
+                for rr in range(mm):
+                    lhs = (bn * rr) // mm + (bn * ((-rr) % mm)) // mm
+                    in_kn = ((bn * rr) % mm) == 0
+                    rhs = (bn - 1) * int(rr != 0) + int(rr != 0 and in_kn)
+                    if lhs != rhs:
+                        return False
+                    if rr != 0 and in_kn:
+                        kernel_hits += 1
+    return kernel_hits > 0
+
+
+ok("13f", check_composite_terminal_kernel_kn(),
+   "composite terminal-kernel law W_N(r)+W_N(-r mod m) = (b^N-1)[r!=0] + [r!=0 & m|b^N r] verified across b in {2,6,10}, m=2..20, N=1..3")
+ok("13f-twin", ((100 * 2) // 4 + (100 * 2) // 4 == 100 == 99 + 1)
+   and ((100 * 2) // 7 + (100 * 5) // 7 == 99),
+   "terminal-kernel twin: composite (b=10,m=4,N=2,r=2 in K_2) adds +1 -> 100, while coprime prime m=7 sums to 99")
+
 print(f"\n{count} statements hold.\n"
-      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 5-grammar-small, 5-grammar-bound, 7b, 7c, 7d, 7-incidence, 7-cuts, 9, 9-valuation, 11a, 13a, 13b, 13c, "
+      "Proved in proof/PROOF.md: 4a to 4d (so 5, which is four cases of 4d), 5-grammar-small, 5-grammar-bound, 7b, 7c, 7d, 7-incidence, 7-cuts, 9, 9-valuation, 11a, 13a to 13f, "
       "and the vanishing of channels d > 1 dividing half the period for complementary halves.\n"
       "A known theorem, checked here over a range: 11d.\n"
       "Computed over the range shown, not proved: 6b. Exhaustive finite counts: 12a to 12-twin.")
