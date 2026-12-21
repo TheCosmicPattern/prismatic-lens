@@ -79,7 +79,7 @@ The current self-test checks how a longer list extends the printed catalogue row
 
 ## Not checked
 
-- **The term file is the June copy.** The drive holding the 17 October export was not attached, so the catalogue searched is four months older than the first pass's. The long lists are current (fetched 1 December 2026). A rerun on the October term file is owed when the drive is back.
+- **The December 20 replay used the June 8 term file.** The October 17 export was on a detached drive. The December 1 long-list results above belong to that earlier run. Reproducing them requires the files fetched then. Repeating the listed-term scan on the October export is a separate comparison.
 - The names of catalogued sequences in the second pass: the June copy has no names file. Names quoted on the front page are from the October names file, read during the first pass.
 - Whether the absent sequences other than the four named are in the OEIS today. The export is dated; the live catalogue was consulted only for those four.
 - Whether any of the absent sequences is of interest to the OEIS. That is its editors' judgement.
