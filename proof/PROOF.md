@@ -518,6 +518,15 @@ $$b^w r=nD_w+r',\qquad 0\le r'<n,\qquad D_w=\lfloor b^w r/n\rfloor.$$
 
 Thus two occurrences share their $w$-digit reading exactly when they share that integer $D_w$ (leading zeroes are included in the stated width). If $N_w(q)$ counts the attained remainders in each quotient cell, the exact ordered unresolved-occurrence count is $\sum_q N_w(q)(N_w(q)-1)$. Each successive quotient refines those cells. When $b^w\ge n$, distinct integer remainders cannot share a quotient, so the computation terminates without enumerating every possible window or constructing the large entire repetend. The least *positive* width is the existing interface convention; a singleton occurrence already needs no distinguishing reading. Literal cyclic digit windows independently verify the quotient formula.
 
+**3.9. Pointwise de-nulling of complementary halves and the base-2 barrier.** Let $a_0,\dots,a_{2h-1}$ be an even-period word in base $b\ge2$ with half-period $h\ge2$ and complementary opposite digits $a_j+a_{j+h}=b-1$. By §3.4 every channel $d>1$ dividing $h$ vanishes identically, so the $2h\times2h$ circulant matrix $C(a)$ is rank-deficient ($\det C(a)=0$). Applying a pointwise transform $\varphi$ *before* convolution breaks this opposite-sum cancellation iff $\varphi(a_j)+\varphi(b-1-a_j)$ is non-constant across $0\le j<h$. [13a, 13a-twin]
+
+* **Base-2 affine barrier.** Every map $\varphi:\{0,1\}\to\mathbb{R}$ is affine: $\varphi(x)=\varphi(0)+(\varphi(1)-\varphi(0))x$. Hence $\varphi(a_j)+\varphi(1-a_j)=\varphi(0)+\varphi(1)$ is constant at every position $j$, so **no** pointwise map on binary digits can lift the complementary-half nullspace whenever $h\ge2$ (checked at $(2,5)$, $(2,11)$ and $(2,13)$).
+* **Reciprocal domain boundary ($p>b$).** On $(10,7)$, $f=(1,4,2,8,5,7)$ has no zero digit (since $p=7<b=10$), so $g=280/f=(280,70,140,35,56,40)$ breaks the constant pair sum and gives full rank ($\det C(g)=729\cdot405{,}241{,}535{,}439\ne0$). As soon as $p>b$, at least one remainder satisfies $br<p$, forcing a zero digit (`0` appears in $(10,17)$, $(10,19)$, $(3,7)$, $(5,7)$ and $(2,11)$), so $1/x$ is undefined.
+* **Division-free quadratic de-nulling ($b\ge3$).** Squaring satisfies $x^2+(b-1-x)^2=(b-1)^2-2x(b-1-x)$, avoiding division by zero and separating distinct pair products whenever $b\ge3$ (`det C(a^2) != 0` at $(3,7)$, $(5,7)$, $(10,7)$, $(10,17)$ and $(10,19)$).
+* **Period-2 failing twin ($h=1$).** When $h=1$ (as in $(2,3)$ and $(4,5)$), there is no divisor $d>1$ of $h$, so $\det C(a)\ne0$ already without any transform.
+
+**3.10. Unbounded-order witness primes and prime-power lift decoupling.** For any integer base $b\ge2$ and any bound $M\ge1$, put $N=b\prod_{j=1}^M(b^j-1)+1$. Every prime divisor $q\mid N$ satisfies $N\equiv1\pmod b$ (hence $\gcd(b,q)=1$) and $N\equiv1\pmod{b^j-1}$ for every $1\le j\le M$ (hence $q\nmid b^j-1$). Therefore $\operatorname{ord}_q(b)>M$: discrete multiplicative periods grow without bound in every base. Alongside §2b, for any prime $p\nmid b$ and quotient $W=(b^{p-1}-1)/p$, the Fermat quotient $\omega=W\bmod p$ vanishes iff $p^2\mid(b^{p-1}-1)$ (base-$b$ Wieferich primes: $3,487$ in base $10$, $11$ in base $3$, none $\le500$ in base $2$), which holds iff $(Wx)(Wy)\equiv0\pmod{p^2}$ for all $x,y\in\mathbb{Z}$. [13b, 13b-twin]
+
 ## 4. A theorem that is not ours
 
 For a prime `p = 3 (mod 4)`, `p > 3`, and a base `b` whose powers give every
@@ -603,6 +612,25 @@ from the required lower one. For k>m the contribution is
 allowed t proves both formulas. The omitted tail t≥N lies inside
 one congruence class of prime density `2^(1−N)`, which justifies
 the infinite sum. ∎
+
+## 4c. Order-census XOR mod-4 trichotomy for every finite abelian group
+
+Let $G$ be any finite abelian group, write $T_G(k)$ for the number of elements of exact order $k$ in $G$, and let $X(G)=\bigoplus_{k\ge1} T_G(k)$ be the bitwise XOR across all orders. Decompose $G\cong P\times H$ with $P=\operatorname{Syl}_2(G)$ and $|H|$ odd. [13c, 13c-twin]
+
+**Theorem.**
+1. If $|G|$ is odd ($|P|=1$), then $X(G)\equiv1\pmod2$ (so $X(G)\ne0$).
+2. If $P\cong C_2$ ($v_2(|G|)=1$), then $T_G(2d)=T_G(d)$ for every odd $d\mid|H|$, so $X(G)=0$ identically.
+3. If $|P|\ge4$ ($v_2(|G|)\ge2$), then $X(G)\equiv2\pmod4$ (so $X(G)\ne0$ unconditionally).
+
+In particular, **$X(G)=0$ if and only if $\operatorname{Syl}_2(G)\cong C_2$** for every finite abelian group $G$ (including all unit groups $(\mathbb{Z}/n\mathbb{Z})^\times$).
+
+*Proof.* For any $k\ge3$, elements of exact order $k$ partition into disjoint inverse pairs $\{g,g^{-1}\}$ with $g\ne g^{-1}$, so $T_G(k)$ is even while $T_G(1)=1$. When $|G|$ is odd there are no elements of order $2$, leaving $X(G)\equiv T_G(1)=1\pmod2$.
+
+When $P\cong C_2=\langle\tau\rangle$, multiplying by $\tau$ gives a bijection between elements of odd order $d$ in $1\times H$ and elements of order $2d$ in $\tau\times H$; hence $T_G(2d)=T_G(d)$ for every odd $d\mid|H|$ and every term cancels in the XOR, giving $X(G)=0$.
+
+When $|P|\ge4$, write $T_G(2^j d)=T_P(2^j)\,T_H(d)$ for $j\ge0$ and odd $d\mid|H|$. For every odd $d>1$, $T_H(d)=2m$ is even.
+* If $P\cong C_{2^a}$ ($a\ge2$), then $T_P(1)=1$, $T_P(2)=1$, $T_P(4)=2$, and $T_P(2^j)=2^{j-1}\equiv0\pmod4$ for $j\ge3$. For each odd $d>1$, $T_G(d)=T_G(2d)$ cancel and $T_G(2^j d)\equiv0\pmod4$ for $j\ge2$; at $d=1$, $1\oplus1\oplus2=2\pmod4$, so $X(G)\equiv2\pmod4$.
+* If $P$ has rank $r\ge2$, then $T_P(1)=1$, $T_P(2)=2^r-1\equiv3\pmod4$, and every $T_P(2^j)$ for $j\ge2$ is a multiple of $4$ (for $j=2$, $|P[2]|=2^r$ is divisible by $4$ and $|P[4]|$ is divisible by $4$—in fact $8$ whenever any element of order $4$ exists; for $j\ge3$, each cyclic subgroup of order $2^j$ contributes $\varphi(2^j)=2^{j-1}\equiv0\pmod4$). For each odd $d>1$, $T_H(d)=2m$ and $(2^r-1)(2m)$ agree modulo $4$, so their XOR is $0\pmod4$; at $d=1$, $1\oplus(2^r-1)\equiv1\oplus3=2\pmod4$, yielding $X(G)\equiv2\pmod4$. ∎
 
 ## 5. What is counted, not proved
 
