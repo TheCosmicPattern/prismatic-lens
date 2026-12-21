@@ -78,22 +78,18 @@ Keep the same product and change the denominator to 21. Both 9 and 111 share a f
 
 Silence guarantees a factor in the digit polynomial; sounding does not decide whether its evaluated factor divides the integer. Even each channel separately admitting an integral carry does not guarantee [one integer carry across all channels](proof/PROOF.md#33a-separate-integral-carry-solutions-need-not-assemble-into-an-integral-cyclic-carry). For six decimal places the separate tests miss two seam classes (333333 and 666666 modulo 999999). And the silence is not a feature of the numerals: the remainders `1 3 2 6 4 5` have exactly the same silent channels as the digits (proved), so it belongs to the order in which the division walks. That order depends only on the base modulo 7, so bases 3, 10, 17 and 24 all show 1/7 the same silences, with different numerals: in base 17 the digits are `2 7 4 14 9 12`, the old digits plus the remainders. It works for any base and any modulus with no common factor: try `scene 10 13`, `scene 10 23`, `scene 10 39`, `scene 2 73`.
 
-## The finding it grew from
+## The Hamming scaffold and cyclotomic alignments
 
-The first version of this repository was about one observation. The binary Hamming code with 3 check bits has length `n = 7`, `k = 4` data bits and `r = 3` checks, and `7 + 3 = 10`. In those terms:
+The binary Hamming code with `r = 3` check bits has length `n = 2^r − 1 = 7`, `k = n − r = 4` data bits, and radix `b = n + r = 10`. At `r = 3`:
 
 ```text
    9 = r²            11 = n + k           111 = r(2^k + nr)           91 = n(2n − 1)
    142857 = r³ (n + k)(2n − 1)(2^k + nr) = 27 × 11 × 13 × 37
 ```
 
-This version proves more than the first one claimed and claims less than the first one implied.
-
-- **Proved.** Take any positive integer `r`, put `n = 2^r − 1`, `k = n − r`, `b = n + r`. Each of the last three identities above, and the factorization of the block, holds at `r = 3` and at no other `r`. No primality is assumed. The first identity also holds at `r = 1` and `2`. ([`proof/PROOF.md`](proof/PROOF.md), Theorem 1.)
-- **Proved.** `857 − 142 = 5 × 143` and `1/7 − 142/999 = 5/6993`. The 5 is `n − 2` in both, by a theorem that holds in every base whenever the halves are complements. It equals half the base only at `r = 3`. (Theorem 2.)
-- **Bounded.** The expressions on the right were chosen by looking at 142857. The proof says that, once they are fixed, 3 is the only place they are met. It does not say such a reading is unique to 142857: fourteen numbers between 100000 and 200000 can be read in the same scaffold, `111111` among them. The verifier asserts that too.
-
-[`CHANGES.md`](CHANGES.md) goes through the first version statement by statement and records what became of each.
+- **Proved (Theorem 1).** For any positive integer `r`, put `n = 2^r − 1`, `k = n − r`, `b = n + r`. Each of the last three identities above, and the factorization of the block, holds at `r = 3` and at no other `r`, with no primality assumed. The first identity holds at `r = 1, 2, 3`. ([`proof/PROOF.md`](proof/PROOF.md), Theorem 1.)
+- **Proved (Theorem 2).** `857 − 142 = 5 × 143` and `1/7 − 142/999 = 5/6993`. The factor `5` equals `n − 2` in every base whenever the halves are complements; it equals `b / 2` only at `r = 3`.
+- **Scope.** Once those expressions are fixed, `r = 3` is the unique positive integer where they hold. The grammar itself is not unique to `142857`: fourteen integers between `100000` and `200000` factor into expressions from the same scaffold (`111111` among them), as checked by `verify_lens.py`. Revision history lives in [`CHANGES.md`](CHANGES.md).
 
 ## Sequences from the channels
 
@@ -124,9 +120,9 @@ On December 1 the scan compared 19 rules in seven bases (2, 3, 5, 6, 7, 10 and 1
 
 The scan tries probes beginning at each of the first four rule terms and compares every matching placement in the catalogue. A match at one of the first four catalogue terms can leave the result undecided even with little evidence. A later start needs enough informative matching terms to count toward agreement. The information calculation uses the frequencies of the matched values among the rule's own terms. Constant rules receive their own verdict. One catalogue entry can also agree with two rules that differ elsewhere, producing a tie. The [worked cases](CHECKED.md#the-sequences) show how a second placement or a longer list can change the answer.
 
-The first scan left 26 of 126 rule-and-base comparisons unsettled and one apparent agreement false. The [dated comparison record](CHECKED.md#the-sequences) gives the three passes, exact counts, catalogue editions, individual counterexamples, long-list requests and tests. The finite comparisons identify disagreements at particular terms. Agreement throughout the available terms can still end at a later one.
+The [dated comparison record](CHECKED.md#the-sequences) gives the catalogue editions, exact counts, individual counterexamples, long-list requests, and tests. Finite comparisons identify disagreements at particular terms; agreement across available terms can still end at a later term.
 
-### Where the scan used to discard, and what stands there now
+### Extending, differencing, and locating sequences
 
 - A longer list can extend a comparison when its indexed terms are consecutive and contain the entire listed row. For example, suppose the catalogue lists `4, 7, 11, 16`. If that row occurs twice in the longer list, followed by `22, 29` and `22, 30`, both placements establish the next term, 22. The comparison ends there. Reordering the two occurrences gives the same evidence.
 - `residual` lists the sampled terms found on only one side. For two increasing lists the comparison ends at the smaller last term. If either list decreases, the command compares the observed prefixes and preserves repeated occurrences. For `half-turn` and `no-fourth-root`, the [one-sided relation holds for the full lists](proof/PROOF.md#4a-a-relation-the-scan-surfaced). The remaining primes begin 113, 257, 281, 353, 577 in base 2. Searches in bases 2, 3, 5 and 10 found no catalogue match in the June 2026 copy.
@@ -148,7 +144,7 @@ The 81 absent pairs are 69 different lists of terms: `reduction-track` gives the
 
 The first four are absent in all seven bases. The four base-10 lists above were also searched for on oeis.org on 1 December 2026 by their opening terms, and each returned no match.
 
-**What `ABSENT` does not mean.** It does not mean new, and it does not mean interesting. It means that in the copy searched no sequence was found to be this one. A sequence can be present under a transformation the search does not try, as the order of `b` modulo `n` was until the coprime rule was added. Whether any of these belongs in the OEIS is a judgement for its editors.
+**What `ABSENT` does not mean.** It does not mean new, and it does not mean interesting. It means that in the copy searched no sequence was found to be this one. A sequence can be present under a transformation the search does not try, such as a coprime restriction or index shift. Whether any of these belongs in the OEIS is a judgement for its editors.
 
 **Telling a sequence from its look-alike.** Two rules can agree for dozens of terms and then part, and a catalogue lists a few dozen terms. `diverge` compares two rules directly, with no catalogue:
 

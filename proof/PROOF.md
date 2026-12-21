@@ -121,12 +121,10 @@ It remains that `r(n - 2) >= n + 5r/2 + 3`, that is `(r - 1) n >= 9r/2 + 3`.
 With `n >= 15` it is enough that `15(r - 1) >= 9r/2 + 3`, which holds for
 `r >= 2`. So the left side exceeds the right side for every `r >= 4`. ∎
 
-**What changed from the first version.** The first version stated the result
-for the values of `r` for which `2^r - 1` is prime and `b` is a primitive root
-modulo it, and used, for the third factor, only that a prime `r` dividing
-`Phi_3(b)` must divide 3. That weaker condition has a composite solution,
-`r = 57` [4-twin]. Stated as full equalities, each of items 2 to 5 already
-forces `r = 3` on its own, for every positive integer.
+**Scope of the divisibility condition.** Replacing item 3 by the weaker
+condition that `r` divides `Phi_3(b)` admits a composite solution, `r = 57`
+[4-twin]. Stated as full equalities, each of items 2 to 5 forces `r = 3`
+uniquely over every positive integer.
 
 **What it does and does not say.** The five expressions on the right were
 chosen by looking at 142857. Theorem 1 says that, once those expressions are
@@ -189,8 +187,8 @@ because `nQ = H + 1`. Finally
 
 At `n = 7`, `b = 10`: `Q = 143 = 11 x 13`, `142 + 857 = 999`,
 `857 - 142 = 5 x 143`, `1/7 - 142/999 = 5/6993`. The 5 is `n - 2` in both
-places. The first version read it as half the base. It is that too, but only
-here: `n - 2 = b/2` means `n = r + 4`, that is `2^r = r + 5`, which reads
+places. It also equals half the base (`b/2`), but only at `r = 3`:
+`n - 2 = b/2` means `n = r + 4`, that is `2^r = r + 5`, which reads
 `2 = 6`, `4 = 7`, `8 = 8` at `r = 1, 2, 3` and fails from 4 on, where
 `2^r >= 16 > r + 5` and the gap widens [7c]. The same theorem gives, for
 `1/13`, `923 - 076 = 847 = 11 x 77`.
@@ -280,9 +278,8 @@ divide it: 3 and 11 always divide the block. And 7 and 13 divide it exactly
 when 6 divides `m`; so does 37, because 3 dividing an even number is 6
 dividing it. ∎
 
-The first version gave the reason for the 11 as "1 and 2 divide every positive
-integer". The reason is that `m` is even: `1/37` has period 3, and its block
-`027` is not divisible by 11.
+The divisor `11` enters specifically because `m` is even: `1/37` has odd
+period `3`, and its block `027` is not divisible by `11`.
 
 ### Exact prime-power inheritance in every base
 
@@ -571,8 +568,7 @@ inside the lists "primes for which the order of b is even", and never the
 other way. What is left over is a sequence of its own: the primes for which
 the order of `b` is even although `b` has a fourth root. In base 2 it begins
 `113, 257, 281, 353, 577, 593, 617`; in base 10, `241, 641, 769, 809, 1009`.
-`python3 prism.py residual half-turn no-fourth-root --base 2` prints it. This
-is where the scan used to stop at "the nearest sequence differs". [engine
+`python3 prism.py residual half-turn no-fourth-root --base 2` prints it. [engine
 selftest]
 
 ## 4b. How often does a half-turn coexist with a root?
