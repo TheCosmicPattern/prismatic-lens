@@ -3,12 +3,9 @@
 
     python3 verification/verify_lens.py
 
-It replaces verify_all.py of the first version of this repository, which
-needed a third-party package, compared 142857 with other numbers under a
-different rule from the one it applied to 142857, and printed a warning where
-a comparison would have failed. Here the same rule applies to all the
-candidate blocks. The tags identify the cases tested, including examples
-where the conclusion changes. A failed comparison exits nonzero.
+Zero-dependency standard-library verifier. The same rule applies uniformly to
+all candidate blocks; bracketed tags identify each check and its failing twin.
+A failed comparison exits nonzero.
 """
 import sys
 from fractions import Fraction
@@ -39,7 +36,7 @@ def scaffold(r: int):
 
 
 def grammar(n: int, k: int, r: int) -> dict:
-    """The fifteen scaffold expressions of the first version, unchanged."""
+    """The fifteen scaffold expressions."""
     return {'r': r, 'r^2': r ** 2, 'r^3': r ** 3, 'k': k, 'n': n, 'n+k': n + k,
             '2n-1': 2 * n - 1, 'n-1': n - 1, 'n+r': n + r, '2^k': 2 ** k,
             '2^k+nr': 2 ** k + n * r, '2^r': 2 ** r, 'n*r': n * r, 'n*k': n * k,
@@ -48,7 +45,7 @@ def grammar(n: int, k: int, r: int) -> dict:
 
 def reads_in_scaffold(blocks: dict, r: int) -> bool:
     """Every prime-power block is a scaffold expression, or the prime is one
-    and occurs once. The first version's rule, applied to every number alike."""
+    and occurs once, applied uniformly to every candidate block."""
     n, k, _ = scaffold(r)
     vals = set(grammar(n, k, r).values())
     return all((p ** e in vals) or (e == 1 and p in vals) for p, e in blocks.items())
@@ -103,7 +100,7 @@ ok("4-twin", (2 ** 114 - 2 ** 57 + 1) % 57 == 0 and not is_prime(57) and 2 ** (4
 
 
 def identities(x: int) -> dict:
-    """The five identities of the first version, as full equalities in exact integers."""
+    """The five scaffold identities as full equalities in exact integers."""
     nn, kk, bb = scaffold(x)
     whole = bb ** (nn - 1) - 1
     return {"phi1": bb - 1 == x * x,
