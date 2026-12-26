@@ -756,6 +756,18 @@ def check_binary_plane_trap_and_d3_saturation():
         return False
     if (10 % 7) not in plane_b:
         return False
+    if plane_a & plane_b or {2*i % 7 for i in plane_b} != plane_b:
+        return False
+    if {10*i % 7 for i in plane_b} != plane_a or {10*i % 7 for i in plane_a} != plane_b:
+        return False
+    def generated(g):
+        rows = {0}
+        for j in range(4):
+            rows |= {w ^ (g << j) for w in rows}
+        return rows
+    if generated(0b1011) & generated(0b1101) != {0,127}:
+        return False
+
     # Desarguesian saturation 2d == 2^d - 2 holds uniquely at d = 3 across 1..30; d=4 fails since 14 !| 8
     sat_ds = [d for d in range(1, 31) if 2 * d == (1 << d) - 2]
     phi15 = sum(1 for u in range(1, 15) if gcd(u, 15) == 1)
