@@ -93,6 +93,8 @@ The binary Hamming code with `r = 3` check bits has length `n = 2^r − 1 = 7`, 
 - **Proved (Theorem 2).** `857 − 142 = 5 × 143` and `1/7 − 142/999 = 5/6993`. The factor `5` equals `n − 2` in every base whenever the halves are complements; it equals `b / 2` only at `r = 3`.
 - **Scope.** Once those expressions are fixed, `r = 3` is the unique positive integer where they hold. The grammar itself is not unique to `142857`: fourteen integers between `100000` and `200000` factor into expressions from the same scaffold (`111111` among them), as checked by `verify_lens.py`. Revision history lives in [`CHANGES.md`](CHANGES.md).
 
+**Carry the instrument through a chart change.** For a permutation matrix $P$ let $H'=HP^{-1}$. Then $s'_{PB}(y)=P s_B(y)$ by uniqueness of the correction on the permuted basis. A parity mask must therefore move by $P$ too, since $(Pm)^T P s_B=m^T s_B$. Induct on the answers and the entire [five-question experiment](https://github.com/TheCosmicPattern/Rubicon#what-does-a-previous-answer-buy) follows the same branches. Keeping the mask fixed can reverse the very first answer. Swap positions 1 and 2 in the positional chart and take the basis at 1, 2, 4. The correction of syndrome 1 moves from position 1 to 2. Its old mask reads zero. The carried mask still reads one.
+
 ## Sequences from the channels
 
 Each rule is one sentence and one function. Nothing is fitted to a target.
