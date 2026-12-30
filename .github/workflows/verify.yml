@@ -10,76 +10,44 @@ permissions:
 
 jobs:
   selftest:
-    # Linux only. The macOS jobs were dropped on 2026-12-01: twice that day the host
-    # never assigned them a machine and cancelled them after fifteen minutes, which
-    # marked a run failed whose Linux jobs had passed. The code is standard-library
-    # Python. CHECKED.md records the separate local run on macOS.
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.12", "3.x"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - name: Check engine examples and counterexamples
-        run: python3 -I prism.py selftest
-      - name: Check the numbered arithmetic comparisons
-        run: python3 -I verification/verify_lens.py
-      - name: The action side, counted exhaustively
-        run: |
-          python3 -I action_side.py selftest
-          python3 -I action_side.py
-          python3 -I action_side.py --help
-          status=0
-          python3 -I action_side.py selftset 2>"$RUNNER_TEMP/argument-error.txt" || status=$?
-          test "$status" -eq 2
-          grep -F "invalid choice" "$RUNNER_TEMP/argument-error.txt"
-      - name: Run the three checks with Python optimization
-        run: |
-          python3 -O prism.py selftest
-          python3 -O verification/verify_lens.py
-          python3 -O action_side.py selftest
-      - name: Compare the first worked example with its published output
-        run: |
-          awk '/^1\/7 in base 10$/ { example=1 } /^```$/ && example { exit } example { print }' README.md > "$RUNNER_TEMP/expected.txt"
-          test -s "$RUNNER_TEMP/expected.txt"
-          python3 -I prism.py scene 10 7 > "$RUNNER_TEMP/actual.txt"
-          diff -u "$RUNNER_TEMP/expected.txt" "$RUNNER_TEMP/actual.txt"
-      - name: Compare the two sequence results with the README
-        run: |
-          awk '/^base 10: .alternating-sum./ { example=1 } /^```$/ && example { exit } example { print }' README.md > "$RUNNER_TEMP/comparisons.txt"
-          python3 -I prism.py diverge alternating-sum class-number --base 10 --terms 150 > "$RUNNER_TEMP/results.txt"
-          python3 -I prism.py diverge half-turn no-fourth-root --base 5 >> "$RUNNER_TEMP/results.txt"
-          test "$(wc -l < "$RUNNER_TEMP/comparisons.txt")" -eq 2
-          diff -u "$RUNNER_TEMP/comparisons.txt" "$RUNNER_TEMP/results.txt"
-      - name: The front page's residual, which needs no catalogue
-        run: python3 -I prism.py residual half-turn no-fourth-root --base 2
-      - name: The result in NOTE_reduction_tracks.md, in two bases
-        run: |
-          for base in 3 10; do
-            python3 -I prism.py diverge digit-sum reduction-track --base "$base" > "$RUNNER_TEMP/track.txt"
-            grep -Fx "base $base: 'digit-sum' and 'reduction-track' agree on all 400 terms compared. That is not a proof that they are the same." "$RUNNER_TEMP/track.txt"
-          done
-      - name: No catalogue data is tracked
-        run: |
-          set -e
-          git ls-files --error-unmatch -- .github/workflows/verify.yml > /dev/null
-          bad=$(git ls-files -- '*stripped' '*names' '*stripped.gz' '*names.gz' '*b[0-9][0-9][0-9][0-9][0-9][0-9].txt')
-          if [ -n "$bad" ]; then echo "OEIS data must not be tracked: $bad"; exit 1; fi
-          echo "clean"
+    uses: TheCosmicPattern/.github/.github/workflows/reusable-python-verify.yml@b20bc70ff31e7f5d1841b0992691d473e01a622a
+    with:
+      linux_only: true
+      python_versions: '["3.9", "3.12", "3.x"]'
+      test_command: |
+        for opt in -IB -OB; do
+          python3 "$opt" -W error prism.py selftest
+          python3 "$opt" -W error verification/verify_lens.py
+          python3 "$opt" -W error action_side.py selftest
+        done
+        python3 -IB action_side.py
+        python3 -IB action_side.py --help
+        code=0
+        python3 -IB action_side.py selftset 2>"$RUNNER_TEMP/arguments" || code=$?
+        test "$code" -eq 2
+        grep -F "invalid choice" "$RUNNER_TEMP/arguments"
 
-  oldest:
-    # Python 3.9, the oldest version the sibling repositories test, in a container
-    # because the hosted runners no longer carry it.
-    runs-on: ubuntu-latest
-    container: python:3.9
-    steps:
-      - uses: actions/checkout@v4
-      - name: The three self-checks on Python 3.9
-        run: |
-          python3 -I prism.py selftest
-          python3 -I verification/verify_lens.py
-          python3 -I action_side.py selftest
+        # Read the displayed examples. Two runs of the same command could
+        # agree even after a new column or a first disagreement went missing.
+        awk '/^1\/7 in base 10$/ { e=1 } /^```$/ && e { exit } e { print }' README.md > "$RUNNER_TEMP/scene"
+        test -s "$RUNNER_TEMP/scene"
+        python3 -IB prism.py scene 10 7 | diff -u "$RUNNER_TEMP/scene" -
+        awk '/^base 10: .alternating-sum./ { e=1 } /^```$/ && e { exit } e { print }' README.md > "$RUNNER_TEMP/results"
+        test "$(wc -l < "$RUNNER_TEMP/results")" -eq 2
+        {
+          python3 -IB prism.py diverge alternating-sum class-number --base 10 --terms 150
+          python3 -IB prism.py diverge half-turn no-fourth-root --base 5
+        } | diff -u "$RUNNER_TEMP/results" -
+        python3 -IB prism.py residual half-turn no-fourth-root --base 2
+        for base in 3 10; do
+          python3 -IB prism.py diverge digit-sum reduction-track --base "$base" |
+            grep -Fx "base $base: 'digit-sum' and 'reduction-track' agree on all 400 terms compared. That is not a proof that they are the same."
+        done
+        for pos in 2 3; do
+          python3 -IB prism.py discrepancy 2 18 --quiet 0 1 "$pos" > "$RUNNER_TEMP/quiet$pos"
+        done
+        grep -Fx 'Minimum nonzero places 7, minimizing words 2' "$RUNNER_TEMP/quiet2"
+        grep -Fx 'Minimum nonzero places 6, minimizing words 2' "$RUNNER_TEMP/quiet3"
+        git ls-files --error-unmatch -- .github/workflows/verify.yml > /dev/null
+        bad=$(git ls-files -- '*stripped' '*names' '*stripped.gz' '*names.gz' '*b[0-9][0-9][0-9][0-9][0-9][0-9].txt')
+        if [ -n "$bad" ]; then echo "OEIS data must not be tracked: $bad"; exit 1; fi

@@ -36,11 +36,9 @@ So from `r_{i+1}`, adding `x` exactly `d_i` times gives `b · r_i`.
 
 and `b` does not divide `(d_i − j)·x`, since `0 < d_i − j < b` and `x` shares no factor with `b`. So `b` does not divide `r_{i+1} + j·x`, and the track simply holds that value.
 
-**At the last addition the track lands on a remainder.** It reaches `b · r_i`, and dividing out every factor `b` gives `r_i` with any further factors `b` removed. If `b` divides `r_i`, that is exactly the case `d_{i−1} = 0`: the backward step from `r_i` then reads `r_{i−1} = r_i / b`, with no addition at all. So dividing out more than one factor `b` passes over digits that are zero, each costing no steps, and lands on the first earlier remainder whose digit is not zero.
+**Which digit gets skipped?** At the last addition for $d_i>0$ we reach $br_i$. Divide by $b$. If $b$ divides $r_i$ as well, then $d_{i-1}=0$, and conversely, by the preceding long-division equation and coprimality. Each further division therefore crosses one zero digit at no extra step. The track stops at a remainder whose **preceding** digit is positive. Its own digit can be zero. In base three the last step from 2 adds 7. Dividing 9 twice lands at 1, where the first digit of $1/7$ is zero.
 
-So the track from `r_{i+1}` takes `d_i` steps to pass digit `d_i`, and zero steps to pass a zero digit. Starting from `r_0 = r_m = 1` and going once backwards round the whole period, it passes every digit once and returns to `r_0 = 1`. The number of steps is `d_0 + d_1 + … + d_{m−1}`. ∎
-
-Two remarks. The track's values are not all remainders: between remainders it holds the partial sums `r_{i+1} + j·x`, which can exceed `x` (the 8 and the 11 above). And the track is periodic from its first value, with nothing before the cycle, because it runs along a cycle of remainders.
+Starting at $r_m=r_0=1$, one backward circuit returns to 1 after $\sum_i d_i$ additions. No earlier return occurs. The remainders are distinct within one period. An intermediate sum with at least one addition and no division exceeds $x$, as do 8 and 11 in the example. ∎
 
 ## All starting values: classify the basins, not just the orbit of 1
 
@@ -65,7 +63,7 @@ This is an all-starting-value closure of the *add-and-reduce* system. The decrea
 For base 3 and increment 7, start at 7 instead of 1. Its track is
 `7 → 14 → 7`. In Python, `track_scene(7, 3, 7)["cycle"]` returns
 `[7, 14]`. The original `track(7, 3)` follows the six-step cycle from 1.
-The [account replay](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/main/tools/check_relational_returns.py#L109)
+The [account replay](https://github.com/TheCosmicPattern/TheCosmicPattern/blob/b6264dd885945974d82002737ecc28fe93a8486c/tools/check_relational_returns.py#L130-L229)
 also follows starts outside both cycles and compares their eventual cycles
 with the sets of integers predicted below.
 
@@ -73,6 +71,10 @@ with the sets of integers predicted below.
 The orbit also determines **every cyclic integer**, not just the cycle length. For each representative $t\in\{1,\ldots,x\}$ let $d(t)$ be the unique integer in $[0,b-1]$ such that $t+d(t)x$ is divisible by $b$. Then the cycle of orbit $O$ consists exactly of
 $$\{t+jx:t\in O,\ 0\le j<d(t)\}.$$
 Indeed $d(t)$ is the digit of the unique predecessor of $t$ under multiplication by $b$. A positive digit traverses just these consecutive positions before division; a zero digit supplies no position, and the further divisions skip its representative. Distinct representatives cannot name the same integer. Thus the period is also $(b-1)\sum_{t\in O}t/x$ (sum the original long-division equations around the orbit). Summing over all orbits, the number of cyclic positive integers is exactly $(b-1)(x+1)/2$, even when the individual periods differ. For $x=7,b=2$, orbits $\{1,2,4\},\{3,5,6\},\{7\}$ have periods 1, 2, 1; the cyclic integers are $1,3,5,7$. Given any positive $y=t+jx$, the membership reading $j<d(t)$ now decides immediately whether it is cyclic. This is stronger than locating its eventual basin and does not require running the trajectory. The formula uses the actual add-and-reduce operation, including its zero-digit passages and its coprime hypothesis.
+
+### Which clock did the digits determine?
+
+The [carry counts with their order removed](proof/PROOF.md#can-the-carry-counts-recover-the-digits) leave three decimal blocks. Use the reduced fraction of each. Set the increment to its denominator and start at its numerator. In Python compare `track_scene(143,10,18)`, `track_scene(7,10,1)` and `track_scene(91,10,16)`. Each numerator is already on its cycle. The periods are all 27. The waits between divisions are the same six positive digits in three different cyclic orders. The track reads them backwards. A zero digit would let a further division happen at the same step. Reduce a repeated block to its least period before charging the additions.
 
 ## When the base and increment share factors
 

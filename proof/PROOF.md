@@ -56,9 +56,9 @@ for q in range(2,20):
 
 ### Several base words, one actual initial mark
 
-For any finite collection of base words with actual products $P_i$, a common denominator $q$ and the **same** admitted initial mark $r$ must satisfy all exact endpoint relations $P_i r=qD_i+s_i$, where $0\le s_i<q$. If only $s_i$ are supplied, choose any simultaneous solution $r^*$ if one exists. Subtracting all equations shows that the rival differences $\delta$ satisfy $q\mid P_i\delta$ for every $i$. Bézout for $g=\gcd(q,P_1,\ldots,P_m)$ makes this equivalent to $q\mid g\delta$, since all $P_i$ are divisible by $g$. The complete candidate set is therefore the admitted initial marks satisfying $r=r^*+(q/g)k$ with integer $k$. On all $q$ canonical marks there are $g$; arbitrary restrictions on initial marks need not admit that many. If a particular quotient $D_i$ is supplied, keep its exact equation; because $P_i>0$ it determines a candidate initial mark, which must satisfy the other equations. A quotient for one word does not itself supply the others' intermediate digits.
+Suppose several products $P_i$ started at the same mark $r$. If the endpoints $s_i$ admit one solution $r^*$, every alternative differs by $\delta$ with $q\mid P_i\delta$ for every $i$. By Bézout this is exactly $q\mid g\delta$ for $g=\gcd(q,P_1,\ldots,P_m)$. Thus $r=r^*+(q/g)k$ gives $g$ choices among all $q$ marks. Keep any further restrictions on the starts. A quotient $D_i$ with its endpoint fixes $r=(qD_i+s_i)/P_i$ if the result is integral, admitted and compatible with all other endpoints.
 
-At $q=12$, products 4 and 6 with zero endpoints admit exactly initial marks 0 and 6. The first word alone admits 0, 3, 6, 9; the second alone admits 0, 2, 4, 6, 8, 10. An exact quotient of 2 at product 4 selects 6, whereas a quotient of 1 selects 3 and is incompatible with the other observed endpoint. This is the simultaneous native relation, not an assumption that differing base paths or initial marks are interchangeable. It complements the [nonuniform trace fibres](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#when-differences-and-traces-retain-nonuniform-freedom).
+At $q=12$, zero endpoints for products 4 and 6 leave $\{0,3,6,9\}\cap\{0,2,4,6,8,10\}=\{0,6\}$. Quotient 1 at product 4 would select the excluded mark 3. Quotient 2 selects 6. Now **every digit in both walks follows if we know the bases in order**. With only the second product 6, the same start 6 gives digits $(1,0)$ in bases $(2,3)$ and $(1,1)$ in bases $(3,2)$. Both give quotient 3. Compare [the nonuniform trace fibres](https://github.com/TheCosmicPattern/axioms/blob/main/axioms/residual_closure.md#when-differences-and-traces-retain-nonuniform-freedom).
 
 ## 1. The five identities, and where each holds
 
@@ -364,8 +364,57 @@ On any channel $d\mid m$ an integral solution modulo $\Phi_d(X)$ exists exactly 
 
 All channels separately admit integer solutions iff $L=\mathrm{lcm}_{d\mid m}\Phi_d(b)$ divides $D(b)$. One integer cyclic carry polynomial exists iff $Q=b^m-1=\prod_{d\mid m}\Phi_d(b)$ divides $D(b)$, by the same evaluation argument modulo $X^m-1$ (or by the [place recurrence](https://github.com/TheCosmicPattern/dossiers/blob/main/NUMERALS/NUM_11_REPTEND_CARRY_AND_RADIX_DILATION_DOSSIER.md#which-carries-can-be-recovered-from-a-closed-sequence)). There are exactly $Q/L$ classes modulo Q that pass every separate integral channel test, only one of which passes the joined test.
 
-At $(b,m)=(10,6)$ the factors are 9, 11, 111, 91; their least common multiple is 333333, not 999999. The constant difference polynomial 333333 passes every channel's integral test but has no integral cyclic carry: its seam carry would be $1/3$. The same raw difference scaled by three closes. The channel decomposition over the rationals does not by itself preserve the integer lattice. This is a separate issue from polynomial silence, which detects exact zero on the channel, and from identifying the printed digits of a single expansion.
+For $(b,m)=(10,6)$ the factors are 9, 11, 111 and 91. The least common multiple is 333333. Both $D(X)=333333$ and $D(X)=3(1+X+\cdots+X^5)$ require $c_0=1/3$. In the first case the five leading coefficients vanish and the carries grow tenfold through $100000/3$. In the second every carry is $1/3$. Tripling either permits integral carries. Only the second starts with six coefficients in the digit range.
 
+### How many places can stay quiet?
+
+[Which failures of the joint test cost the fewest changed digits?](https://github.com/TheCosmicPattern/prismatic-lens/issues/1) Keep all $m$ places, including leading zeros. In an ordinary word $0\le d_j<b$. A difference of two such words allows every integer $|d_j|<b$. Count the nonzero places. Write $J=Q/L$. If $J=1$ no discrepancy passes all separate tests while failing the joint test.
+
+Otherwise the carries are forced. At each place $j$, $c_j$ equals the integer value of the block rotated to start there, divided by $Q$. This follows by telescoping $d_j=bc_j-c_{j+1}$ around the circle. Rotation multiplies the value by $b$ modulo $Q$, preserving both divisibility by $L$ and failure modulo $Q$. The digit bounds give $|c_j|\le1$, and equality would be integral. Thus $A_j=Jc_j$ is an integer with $0<|A_j|<J$.
+
+**One zero.** A run of $s$ zeros is possible somewhere exactly when $b^s<J$. Necessity follows from $A_{j+s}=b^s A_j$. Conversely $L=(b^m-1)/J<b^{m-s}$ gives an ordinary word starting with that run. All six decimal positions above must participate.
+
+**Which zeros together?** For each possible $A_0$ and at each place divide $bA_j=Jq+r$, $0<r<J$. Only two continuations can fit:
+
+| Next scaled carry | Digit |
+|---|---|
+| $r$ | $q$ |
+| $r-J$ | $q+1$ |
+
+Keep just the permitted digits, and only positive carries for ordinary words. Impose any required zero or nonzero at its own position. Require the **actual starting carry** at the end. Telescoping gives $D(b)=A_0L$, so these paths give exactly the requested words, once each. At the same place, start and current carry the allowed suffixes coincide. Keep the least cost there, adding multiplicities on ties. The [program](../prism.py) prints one example. To recover all minimizing placements, branch on zero or nonzero at any unassigned place and keep every branch with the original minimum. No choice of a first place changes the minimum if the restrictions rotate with the word.
+
+**Can signs help?** Suppose $J=b^k+1$ with $k\ge3$. Then $2k$ divides $m$, since $b^{2k}\equiv1$ modulo $J$ and no positive exponent at most $k$ works. An ordinary word starts with a scaled carry $a$ in $1,\ldots,b^k$. The first $2k$ digits represent $a(b^k-1)$ and repeat. Their two blocks represent $a-1$ and $b^k-a$, digitwise complements. Each pair needs a nonzero digit. Choosing only zeros and $b-1$ in the first block attains the minimum $m/2$ in exactly $2^k$ words.
+
+For signed words the minimum is **$m/k$**. A run of $k$ zeros must start at $A=\pm1$, ending at $\pm b^k$. Take the positive case. The next $k$ steps from $J-b^i$ to $J-b^{i+1}$ for $i=0,\ldots,k-1$ each force digit $b-1$. Indeed any smaller digit puts the next carry at least $J$ in scaled units. Negate for the other case. Charge such a run to those $k$ nonzeros. Charge each shorter run to its next nonzero. The charges do not overlap. Each nonzero pays for at most $k-1$ zeros, with strict slack for the long run.
+
+Equality therefore requires a nonzero every $k$ places. At the start and end of each such block the carries have magnitude less than $1/b^{k-1}$ because of the following zeros. They sum to an integer since $b^k\equiv-1$ modulo $J$. Thus they are opposites. Starting at $A=a$, the block ends in digit $a$, with $1\le |a|<b$. Conversely alternating these digits after $k-1$ zeros closes. There are exactly $k$ placements and $2k(b-1)$ signed words.
+
+At eighteen binary places $Q=262143$, $L=29127$, $J=9$. Only six signed words attain six nonzeros, against eight ordinary words attaining nine. Any two of places 0, 1, 2 can stay quiet at the signed minimum. All three together force three active places next, leaving twelve places needing four more. Starting with `000111` and repeating `0 0 1 0 0 −1` twice attains seven. Move the third quiet place to 3 and six suffice again. [Checks 11-place and 11-cut](../verification/verify_lens.py).
+
+
+### Can the carry counts recover the digits?
+
+Take a nonconstant cyclic word of length $m$ in base $b$. At cut $i$ let $r_i$ be the fraction repeating from that digit, so $br_i=a_i+r_{i+1}$. Separately add each constant digit $d=1,\ldots,b-2$ at every place. Overflow at the cut means $r_i+d/(b-1)>1$. Equality would make the source word constant. Thus the count is
+
+$$z_i=\lfloor(b-1)r_i\rfloor=\lfloor a_i+r_{i+1}-r_i\rfloor.$$
+
+On a rise of counts the digit is $z_i$. On a fall it is $z_i+1$. **At a tie try both.** Write $a_i=z_i+e_i$ and $(b-1)r_i=z_i+q_i$. The required equations become
+
+$$bq_i=z_{i+1}-z_i+(b-1)e_i+q_{i+1}.$$
+
+The integer term is a digit, strictly between 0 and $b-1$ on an unequal edge. Conversely take the repeating fractions of these new digits as the $q_i$. They solve all the equations together. If any counts differ, all $0<q_i<1$, so the reconstructed word gives exactly the prescribed counts. With $h$ tied edges there are $2^h$ words. With $D$ descents, digit sum $\sum z_i+D+j$ occurs $\binom hj$ times.
+
+For constant counts exclude the two constant choices. The remaining $2^m-2$ words all work. Binary has no interior additions. If constant source digit $a$ is allowed as well, $a+d=b-1$ permits either all top digits with no carry or all zeros with unit carries. The endpoint additions 0 and $b-1$ matter for the extreme sources. Fix the convention before counting them.
+
+**Keep the counts but lose their order.** For `142857` the counts are `132756`. Keep just those six values, the six source digits and the complementary opposite positions. Opposite counts sum to eight since the fractions sum to one and neither lies on a ninth. Start at count 1 to display rotations once. Choose one member of each of the other two pairs, in either order, then append the opposites. Applying the descent rule leaves exactly `125874`, `142857` and `175824` with the required digits. Their fractions are $18/143,1/7,16/91$. Alternate digit sums are 13 and 14 in the first, 8 and 19 in both others. All three give [27-step tracks](../NOTE_reduction_tracks.md#which-clock-did-the-digits-determine) under different increments.
+
+**A change hidden by pooling.** Move one unit from the second half of `124875` to the first. The sum stays 999 and the fraction increases by $1/1001$. Now the block is `125874`. Only additions 4 and 5 change the number of overflowing cuts, from 2 and 4 to 3 and 3. Adding these counts hides both changes. [7-backgrounds]
+
+**When does a silent channel return?** Add the constant digit $d$ to `142857` with cyclic carrying, including the endpoint additions. Every raw opposite sum is $9+2d$. Let $c_i$ be the overflow at cut $i$ and $p_i=c_i+c_{i+3}$. The three printed sums are
+
+$$9+2d-10p_i+p_{i+1}.$$
+
+They agree exactly when the $p_i$ agree. Otherwise their successive differences would have to grow tenfold around a closed cycle. Thus channel 3 below is silent for additions 0, 1, 4, 5, 8 and 9. At 4 and 5 each pair carries once. At 9 all six places carry and the original print returns. At 0 none carry. Identical prints can have opposite answers at **every** cut.
 
 **3.4. Which channels must vanish for complementary halves?** If `m` is even and
 `a_j + a_(j+m/2) = b - 1` for every `j`, then channel `d` is silent for every
@@ -515,22 +564,40 @@ $$b^w r=nD_w+r',\qquad 0\le r'<n,\qquad D_w=\lfloor b^w r/n\rfloor.$$
 
 Thus two occurrences share their $w$-digit reading exactly when they share that integer $D_w$ (leading zeroes are included in the stated width). If $N_w(q)$ counts the attained remainders in each quotient cell, the exact ordered unresolved-occurrence count is $\sum_q N_w(q)(N_w(q)-1)$. Each successive quotient refines those cells. When $b^w\ge n$, distinct integer remainders cannot share a quotient, so the computation terminates without enumerating every possible window or constructing the large entire repetend. The least *positive* width is the existing interface convention; a singleton occurrence already needs no distinguishing reading. Literal cyclic digit windows independently verify the quotient formula.
 
-**3.9. Pointwise de-nulling of complementary halves and the base-2 barrier.** Let $a_0,\dots,a_{2h-1}$ be an even-period word in base $b\ge2$ with half-period $h\ge2$ and complementary opposite digits $a_j+a_{j+h}=b-1$. By §3.4 every channel $d>1$ dividing $h$ vanishes identically, so the $2h\times2h$ circulant matrix $C(a)$ is rank-deficient ($\det C(a)=0$). Applying a pointwise transform $\varphi$ *before* convolution breaks this opposite-sum cancellation iff $\varphi(a_j)+\varphi(b-1-a_j)$ is non-constant across $0\le j<h$. [13a, 13a-twin]
+<a id="every-weighting"></a>
 
-* **Base-2 affine barrier.** Every map $\varphi:\{0,1\}\to\mathbb{R}$ is affine: $\varphi(x)=\varphi(0)+(\varphi(1)-\varphi(0))x$. Hence $\varphi(a_j)+\varphi(1-a_j)=\varphi(0)+\varphi(1)$ is constant at every position $j$, so **no** pointwise map on binary digits can lift the complementary-half nullspace whenever $h\ge2$ (checked at $(2,5)$, $(2,11)$ and $(2,13)$).
-* **Reciprocal domain boundary ($p>b$).** On $(10,7)$, $f=(1,4,2,8,5,7)$ has no zero digit (since $p=7<b=10$), so $g=280/f=(280,70,140,35,56,40)$ breaks the constant pair sum and gives full rank ($\det C(g)=729\cdot405{,}241{,}535{,}439\ne0$). As soon as $p>b$, at least one remainder satisfies $br<p$, forcing a zero digit (`0` appears in $(10,17)$, $(10,19)$, $(3,7)$, $(5,7)$ and $(2,11)$), so $1/x$ is undefined.
-* **Division-free quadratic de-nulling ($b\ge3$).** Squaring satisfies $x^2+(b-1-x)^2=(b-1)^2-2x(b-1-x)$, avoiding division by zero and separating distinct pair products whenever $b\ge3$ (`det C(a^2) != 0` at $(3,7)$, $(5,7)$, $(10,7)$, $(10,17)$ and $(10,19)$).
-* **Period-2 failing twin ($h=1$).** When $h=1$ (as in $(2,3)$ and $(4,5)$), there is no divisor $d>1$ of $h$, so $\det C(a)\ne0$ already without any transform.
+**3.9. What can every weighting miss?** Give equal digits the same real weight, with no other restriction. A channel is silent for *every* such choice exactly when it is silent on the indicator of each digit. Each indicator is an allowed choice and every weighting is their linear combination. One assignment can reveal all remaining channels together. Number the distinct labels from zero and give label $i$ weight $t^i$. For each remaining channel some position now has a nonzero polynomial in $t$. Only finitely many positive integers can be roots of any of those polynomials.
+
+For $2h$ places with opposite digits summing to $b-1$, §3.4 says exactly when all nonconstant channels dividing $h$ stay silent. The transformed opposite sums must be constant. In binary every weighting is affine, so these zeros persist. For $h=1$ there are no such channels. A two-digit block of least period two has nonzero sum and difference.
+
+For rational weights the circulant of cyclic shifts has full rank exactly when no channel is silent. Its eigenvalues are evaluations at roots of unity. One zero at a primitive root forces all its conjugates to vanish. Replacing each digit $x$ in `142857` by $280/x$ gives `280 70 140 35 56 40` with determinant $729\cdot405241535439$. This requires nonzero digits. For $1/p$ with $p>b$ even the first digit is zero. Squaring avoids division. It distinguishes different opposite products since the new sums are $(b-1)^2-2x(b-1-x)$. It restores full rank in all five examples in [13a](../verification/verify_lens.py).
+
+**Try a sixth.** In base three $1/14=0.(001221)$. Squaring changes the three opposite sums from $(2,2,2)$ to $(4,4,2)$, restoring channel 3. Every digit occurs once on the even positions and once on the odd ones. Thus channel 2 remains silent under **every** assignment of weights to digits. A test for `00` in consecutive places succeeds just once. Its indicator has full rank because its cyclic shifts give all six unit vectors. No single-digit weighting can do this. [13a-window]
 
 **3.10. Unbounded-order witness primes and prime-power lift decoupling.** For any integer base $b\ge2$ and any bound $M\ge1$, put $N=b\prod_{j=1}^M(b^j-1)+1$. Every prime divisor $q\mid N$ satisfies $N\equiv1\pmod b$ (hence $\gcd(b,q)=1$) and $N\equiv1\pmod{b^j-1}$ for every $1\le j\le M$ (hence $q\nmid b^j-1$). Therefore $\mathrm{ord}_q(b)>M$: discrete multiplicative periods grow without bound in every base. Alongside §2b, for any prime $p\nmid b$ and quotient $W=(b^{p-1}-1)/p$, the Fermat quotient $\omega=W\bmod p$ vanishes iff $p^2\mid(b^{p-1}-1)$ (base-$b$ Wieferich primes: $3,487$ in base $10$, $11$ in base $3$, none $\le500$ in base $2$), which holds iff $(Wx)(Wy)\equiv0\pmod{p^2}$ for all $x,y\in\mathbb{Z}$. [13b, 13b-twin]
 
 <a id="311-three-axis-de-centering-mask-61-conservation-and-composite-terminal-kernel-k_n"></a>
 
-**3.11. Three-axis de-centering, Mask 61 conservation, and composite terminal kernel $K_N$.** Four structural boundaries prevent local $(10,7)$ symmetries from being mistaken for base- or dimension-universal laws, and show that apparent projection zeros relocate state rather than erasing it:
+<a id="which-subset"></a>
+
+**3.11. Which symmetries survive a change of base, dimension or selected digits?**
 
 * **Base de-centering (binary/hex Plane-A trap).** The exponent orbits $A=\{1,2,4\}$ and $B=\{3,5,6\}$ modulo seven are disjoint. Multiplication by $2^k$ preserves **both** orbits because $2^3=1$ modulo seven. Starting in $B$ stays in $B$. Multiplication by $10\equiv3$ exchanges them. In the binary cyclic chart the corresponding two codes with generators `0b1011` and `0b1101` intersect at the words $\{0,127\}$. Indeed the two distinct irreducible cubics have product $1+x+\cdots+x^6$, so a common word of degree below seven is zero or that product. This separates the residue sets from the spaces of words they describe. In [Rubicon](https://github.com/TheCosmicPattern/Rubicon#what-if-the-code-stays-the-same-and-the-rule-changes) the complementary question is how many rules can give one and the same space of words. [13d, 13d-twin]
-* **Dimension de-centering (Desarguesian spread saturation).** Solving $2d=2^d-2$ over integers $d\ge1$ gives $d=3$ uniquely (forcing $(k,m,\text{leftover},b,p)=(8,7,3,10,6)$), because $2^{d-1}-1>d$ strictly for all $d\ge4$; at $d=4$ the required cycle length $2^4-2=14$ does not divide $|(\mathbb{Z}/15\mathbb{Z})^\times|=8$. [13d]
-* **Conservation of spectral information (Mask 61 & excised $\Sigma=14$).** Summing decimal digit words $q(x)=\lfloor10x/7\rfloor\in\{0,1,2,4,5,7,8\}$ across any subset $S\subseteq\mathbb{Z}/7\mathbb{Z}$ satisfies $U_j=d_j+10c_j-c_{j+1}$ with involution $J(S,U,d,c,z)=(S^c,27-U,9-d,2-c,1-z)$. At subset **Mask 61** ($S=\{0,2,3,4,5\}$), the visible printout vanishes identically ($d_{\mathrm{vis}}=(0,0,0,0,0,0)$) while $100\%$ of the state sits in the carry register $c=(2,2,2,2,2,2)$ ($U=(18,18,18,18,18,18)$). Likewise, on the $42$ directed edges $(u,v)$ ($u\ne v\in\mathbb{Z}/7\mathbb{Z}$), symmetric sum $\Sigma(u,v)=q(u)+q(v)$ collapses $42$ states into $14$ levels omitting $\Sigma=14$ (from excised $u=v$, max fiber $6$ at $\Sigma=9$), while retaining coboundary $\Delta(u,v)=q(v)-q(u)$ inverts all $42/42$ edges. [13e, 13e-twin]
+* **When does the period use all nonzero residues?** For dimension $d$ take $m=2^d-1$, $u=(m-1)/2$ and radix $m+u$. Modulo $m$ this radix is the inverse of $-2$. For $d\ge3$ its order divides $2d$. No smaller exponent than $d$ can work, since $2^{d-1}+1<m$. At $d$ the power of $-2$ is $(-1)^d$, so the order is $d$ for even $d$ and $2d$ for odd $d$. The only way to reach $m-1$ is $2d=2^d-2$, giving $d=3$ since the right side grows faster from there. This recovers $(2^d,m,u,m+u,2d)=(8,7,3,10,6)$. At $d=4$ a cycle of length fourteen cannot even divide the unit group order eight. At $d=2$ the radix is 4 and the order modulo 3 is one. At $d=1$ there are no nonzero residues. [13d]
+* **Which state does the carry preserve?** Write $s_i=[i\in S]$ for a subset of $0,\ldots,6$ and $q(i)=\lfloor10i/7\rfloor$. In column $j$ add $q(10^ji\bmod7)$ over $S$ to obtain $U_j$. Let $t=\sum_{i\in S}i$. Display $142857t$ modulo 999999 in six places, using six nines at $t=7,21$ and six zeros at $t=0,14$. The rotation formula in §3.3a gives the unique integral carries $U_j=d_j+10c_j-c_{j+1}$. The full raw total in each column is 27. Complementation sends $(S,U,d,c,z)$ to $(S^c,27-U,9-d,2-c,1-z)$ for $z=(s_0,s_1,s_2)$, since $t$ becomes $21-t$.
+
+  At **mask 61**, $S=\{0,2,3,4,5\}$. The zero print and six carries of two give $U_j=18$. Cover the print. Mask 125 adds label 6, keeping the same carries and $z$ but printing `857142`. **Any one digit at a known place restores the print.** At that place the six rotations of `142857` have distinct digits, all different from the two constant prints 0 and 9.
+
+  **Which subsets did we add?** For each $j$, $U_j+U_{j+3}$ gives nine times the number of selected nonzero labels. The three differences $U_j-U_{j+3}$ for $j=0,1,2$ are the product
+
+  $$\begin{pmatrix}-7&-5&-1\\-1&7&-5\\-5&1&7\end{pmatrix}
+  \begin{pmatrix}s_1-s_6\\s_2-s_5\\s_3-s_4\end{pmatrix}.$$
+
+  The determinant is $-572$. Thus the raw columns recover exactly the three imbalances and that count. Each imbalance fixes a singleton or leaves a pair empty or full. If $e$ pairs are undecided and the count requires $f$ full, there are $2\binom ef$ choices, including free membership of zero. At 18 throughout, any two full pairs work. All six choices have the same display and carries. Adding $z$ resolves every subset since the first two pairs are now known and their removal leaves the last pair's size and imbalance.
+
+  The carry string `222222` alone admits **twenty** masks. For a zero print we just found six. A nonconstant print has opposite sums 9, so five nonzero labels were selected. Omitting any one of the six from the full set leaves 18 plus the digits of its opposite. These twelve masks include both choices for zero. For six nines all nonzero labels are present, giving the final two.
+
+  The same alphabet gives 14 sums $\Sigma=q(u)+q(v)$ on 42 ordered pairs $u\ne v$, with six pairs at 9. Only the excluded pair $(5,5)$ could give 14. Keeping $\Delta=q(v)-q(u)$ too recovers both digits by addition and subtraction and hence both labels. [13e, 13e-twin]
 * **Composite terminal-kernel complement law ($K_N$).** For every base $b\ge2$, modulus $m\ge1$, depth $N\ge0$, and residue $0\le r<m$, set $W_N(r):=\lfloor b^N r/m\rfloor$ and terminal kernel $K_N:=\{r : m\mid b^N r\}$. Writing $b^N r = m W_N(r) + \rho_1$ and $b^N((m-r)\bmod m) = m W_N((-r)\bmod m) + \rho_2$ gives $m(W_N(r)+W_N((-r)\bmod m)) + (\rho_1+\rho_2) = m b^N$ for $r\ne0$, so $\rho_1+\rho_2=0$ iff $r\in K_N$ and $\rho_1+\rho_2=m$ otherwise. Hence universally
 
   $$W_N(r) + W_N((-r)\bmod m) \;=\; (b^N - 1)[r \ne 0] \;+\; [r \ne 0 \;\wedge\; m \mid b^N r].$$
@@ -544,9 +611,7 @@ non-zero remainder modulo `p`, write one period of `1/p` starting with the
 first fractional digit. With a plus sign on that digit, the alternating sum
 equals `−(b+1)h`, where `h` is the class number of the quadratic field of
 discriminant `−p`. The cited Theorem 1.1 numbers digits from one and uses a minus on the first digit.
-The result is due to K. Girstmair, *The digits of 1/p in connection with class number factors*, Acta Arithmetica 67 (1994), 381–386. See also Lewittes’ treatment (arXiv:1502.04971).
-[Girstmair (1994)](https://doi.org/10.1080/00029890.1994.12004580) ·
-[Signed formula, Theorem 1.1](https://www.sciencedirect.com/science/article/pii/S1071579725000152).
+See K. Girstmair, [The digits of 1/p in connection with class number factors](https://doi.org/10.4064/aa-67-4-381-386), *Acta Arithmetica* 67 (1994), 381–386, [the signed formula in Theorem 1.1](https://www.sciencedirect.com/science/article/pii/S1071579725000152) and [Lewittes’ treatment](https://arxiv.org/abs/1502.04971).
 
 At the printed start of `142857`, channel 2 is `1−4+2−8+5−7 = −11`.
 The digit polynomial puts its constant coefficient at the other end. At
@@ -643,10 +708,4 @@ When $|P|\ge4$, write $T_G(2^j d)=T_P(2^j)\,T_H(d)$ for $j\ge0$ and odd $d\mid|H
 
 ## 5. What is counted, not proved
 
-The action-side table (`action_side.py`) is an exhaustive count over a finite
-set: fifteen words, fifteen readers, twenty-eight forms and what is built from
-them. It is exact because it is complete, not because of an argument. Its
-conclusions are stated there with their twins, including the one that limits
-it: the numbers `1 : 4 : 2 : 8` are the same for every six-step cycle of six
-things, so they do not single out the remainder order of `1/7`; and continuing
-them to `5, 7` is one of four available continuations.
+The [action table](../action_side.py) counts the cycles on fifteen words, fifteen checks, twenty-eight forms and their joint occurrences. Conjugating a six-cycle merely permutes the six underlying labels, so all such cycles yield `1 : 4 : 2 : 8`. These counts cannot recover the decimal order. The [four continuations](../README.md#the-other-side-the-same-prism-on-a-move) preserve the choices that give `5, 7`. In [two relabelings together](../CHECKED.md#what-can-two-relabelings-tell-us-together), restoring the positions of six common planes recovers a matching.

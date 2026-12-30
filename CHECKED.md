@@ -4,7 +4,7 @@
 
 The December 1 scans used Python 3.9.6. The first used the October 17 export (400,379 sequences). The second used the listed terms from the June 8 export (396,373 sequences). The third also used longer term lists fetched on December 1. Each scan counts one verdict per rule and base. Several catalogue entries or several starting places in one entry can contribute to that verdict.
 
-**Read as published.** On 1 December 2026 a fresh copy of this repository was taken from the code host and every file in it was read whole, line by line, against the runs. That read found about thirty-five defects, five of them of substance, and they are corrected in the commit that added this paragraph: a statement about the catalogue's convention that was false; a search result stated without the condition it was run under; a count of requests that had been inferred and not counted; a citation that could not be confirmed; and two tests that could not fail. The corrected pages were then read whole a second time before they were pushed. That found six more, among them a count the first correction had restated and left off by one (the fetching run asked for 498 sequences, not 497), and a statement still marked "computed" on two pages after its proof had been written. A page here is not called checked unless it has been read whole in the form a reader gets it.
+The December 1 rereading corrected the catalogue convention, a missing search condition, an inferred request count, an unconfirmed citation and two ineffective tests. A second reading separated the 498 requested sequences from the 497 longer lists kept, and two computed claims from their subsequent proofs. The [scan evidence](#the-sequences) retains those editions.
 
 ## Residual primes
 
@@ -26,6 +26,8 @@ The original grammar passes both $r=2$ and $r=3$, while the prescribed alignment
 
 ## The lens
 
+For [quiet places](proof/PROOF.md#how-many-places-can-stay-quiet), `11-place` counts words by joining two ordinary positional values, retaining signed digits and repeated values when allowed. This checks the cyclic calculation independently. It includes the case with no discrepancy. `11-cut` rotates each imposed set of zeros or nonzeros through every origin. At eighteen binary places moving a single required zero raises the minimum from six to seven. At `13e` the same 128 subsets are grouped by their six raw sums and independently by three signed imbalances and a count. The check compares the actual groups.
+
 | claim | command | by hand |
 | :--- | :--- | :--- |
 | The `scene 10 7` block | `python3 prism.py scene 10 7` | `9 × 11 × 111 × 91 = 999999`; `999999 / 7 = 142857`; `91 = 7 × 13` is the only factor holding a 7; `10^3 = 142 × 7 + 6`, and 6 is `-1` modulo 7; `142 + 857 = 999`. |
@@ -44,6 +46,17 @@ The original grammar passes both $r=2$ and $r=3$, while the prescribed alignment
 | The never-shown digits of 1/7 | `python3 prism.py selftest` | `9 − 3 = 6`, `9 − 0 = 9`; `9 − 1 = 8`, `9 − 4 = 5`, `9 − 2 = 7`. `6 × 142857 = 857142`. `9999 − 3069 = 6930`, and `6930 / 3069` is between 2 and 3. For 1/13 the block `076923` never shows 1, 4, 5, 8. |
 
 The cross-incidence check compares the actual triples in its matrix with the two planes fixed by the one-place cyclic shift. Swapping the labels 1 and 2 in both matrix inputs preserves every intersection size. It changes which triples participate and fails this comparison. On the original labels, taking inner products of either the rows or the columns yields diagonal 15 and off-diagonal 11.
+
+### What can two relabelings tell us together?
+
+Label eight positions by binary triples. The sixteen affine functions on them give an extended Hamming code. Its fourteen nonconstant supports are planes. A triple of distinct positions lies in exactly one plane, with their XOR as the fourth position. A permutation preserving these planes must therefore preserve triple sums, so after translating the image of zero to zero it is linear. Conversely every invertible affine change preserves the planes. These $8\cdot7\cdot6\cdot4$ permutations are even (translations exchange four pairs, elementary row additions exchange two). Hence $8!/(8\cdot168)=30$ labelings of the code, fifteen on each side according to permutation parity.
+
+In the [four-position experiment](https://github.com/TheCosmicPattern/Rubicon/blob/main/HORIZON_AND_EVERSION.md#which-places-can-disappear-together) the planes are exactly the sets on which some pair of words fails the intersection test. Losing their addresses leaves every labeling possible. Compare two complete lists of failures by position.
+
+* On the **same side**, distinct labelings share two planes. On **opposite sides**, 120 pairs share none and 105 share six. Run `python3 -I action_side.py selftest` to count the intersections. Discard the zero and all-one words before counting planes.
+* **Six shared planes recover a perfect matching.** For example swap two positions whose difference is $v$. A plane survives precisely when it contains both positions or neither. Otherwise the fourth point of an unchanged triple would change. So the shared planes are all unions of two of the four pairs $\{x,x+v\}$. Positions belong to exactly the same shared planes iff paired. Relabeling this example realizes all $7\cdot5\cdot3=105$ matchings. That exhausts the contacts, so the six planes determine even the unordered pair of codes. Either code is still possible as the first one.
+
+There is a geometric check. In the 70 real coordinates indexed by four-sets, subtract $1/5$ from each plane indicator. Its sum over the five extensions of any triple is zero. This space has dimension fourteen. For triple versus four-set inclusion matrix $M$ and pair versus triple inclusion matrix $B$, counting common extensions gives $MM^\mathsf{T}=2I+B^\mathsf{T}B$, hence rank 56. The centered vectors have squared length $56/5$ and distinct ones on a side have inner product $2-14/5=-4/5$. Each side forms a regular 14-simplex in that same space.
 
 ## The sequences
 
@@ -105,8 +118,8 @@ and reports a catalogue mismatch for the exchanged rows.
 - The names of catalogued sequences in the second pass: the June copy has no names file. Names quoted on the front page are from the October names file, read during the first pass.
 - Whether the absent sequences other than the four named are in the OEIS today. The export is dated; the live catalogue was consulted only for those four.
 - Whether any of the absent sequences is of interest to the OEIS. That is its editors' judgement.
-- Girstmair's paper and Lewittes' restatement themselves (see above).
+- The initial comparison did not include direct readings of Girstmair and Lewittes. [Section 4](proof/PROOF.md#4-a-theorem-that-is-not-ours) links the Acta article and the signed statement separately. The finite calculation checks the displayed sign.
 - The entries A179382 and A179787, and the two attributions quoted from them in `NOTE_reduction_tracks.md`, were read from the 17 October export when that note was written and could not be re-read in the read-as-published pass, the drive being detached.
 - The first version's two PDF builds of its TeX source were not opened; its TeX source was read.
 - Timing on any machine but this one.
-- The December 1 local run used macOS and Python 3.9.6. The Linux workflow for Python 3.12 and latest 3.x compares the printed scene and both sequence comparisons with the README. It also checks the 400-term digit-sum and reduction-track agreement in bases 3 and 10. The Python 3.9 container runs the three self-checks. The earlier macOS jobs twice ended before a runner was assigned.
+- The December 1 local run used macOS and Python 3.9.6. Two earlier hosted macOS jobs ended before assignment. The [Linux suite](.github/workflows/verify.yml) runs the same checks on Python 3.9, 3.12 and latest 3.x, including the printed examples, shifted quiet places and 400-term track comparisons in bases 3 and 10.

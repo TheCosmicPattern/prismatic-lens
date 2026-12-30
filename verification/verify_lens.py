@@ -8,16 +8,18 @@ all candidate blocks; bracketed tags identify each check and its failing twin.
 A failed comparison exits nonzero.
 """
 import sys
+from collections import Counter
 from fractions import Fraction
 from itertools import combinations, permutations, product as cartesian_product
 from functools import lru_cache
-from math import gcd
+from math import comb, gcd
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import action_side  # noqa: E402
 from prism import (class_number, cyclotomic, divisors, factor, harmonics, is_prime, order,  # noqa: E402
-                   poly_divmod, prism, scene, silent, written_in_digits)
+                   carry_preimages, discrepancy, forced_silences, poly_divmod, prism, scene, silent, track_scene,
+                   written_in_digits)
 
 count = 0
 
@@ -44,11 +46,10 @@ def grammar(n: int, k: int, r: int) -> dict:
 
 
 def reads_in_scaffold(blocks: dict, r: int) -> bool:
-    """Every prime-power block is a scaffold expression, or the prime is one
-    and occurs once, applied uniformly to every candidate block."""
+    """Each maximal prime-power block must itself occur in the grammar."""
     n, k, _ = scaffold(r)
     vals = set(grammar(n, k, r).values())
-    return all((p ** e in vals) or (e == 1 and p in vals) for p, e in blocks.items())
+    return all(p ** e in vals for p, e in blocks.items())
 
 
 def product(blocks: dict) -> int:
@@ -189,7 +190,7 @@ rep31, per31 = repetend(31)
 ok("6c", per31 == 15 and rep31 == 32258064516129 == product({3: 3, 37: 1, 41: 1, 271: 1, 2906161: 1})
    and all(is_prime(q) for q in (41, 271, 2906161)),
    "1/31 has period 15, not 30: it has no cyclic number; its block is 3^3 x 37 x 41 x 271 x 2906161")
-passing = [N for N in range(100000, 200000) if N % 5 and reads_in_scaffold(factor(N), 3)]
+passing = [N for N in range(100000, 200001) if reads_in_scaffold(factor(N), 3)]
 ok("6-twin", 142857 in passing and 111111 in passing and len(passing) == 14,
    "the rule can pass something else: 14 numbers between 100000 and 200000 read in the scaffold, 111111 among them. "
    "The reading is rare; it is not a property of 142857 alone")
@@ -268,6 +269,76 @@ ok("7-twin", 143 + 857 == 1000 and 143 + 856 == 999
    and (1001 // 13 - 1, 1000 - 1001 // 13) == (76, 923) and 76 + 923 == 999,
    "increasing 142 alone changes the sum; transferring one from 857 preserves 999 "
    "and increases the repeating value by 1/1001. The halves 076 and 923 also sum to 999")
+
+def check_backgrounds():
+    def overflows(word, base):
+        width = len(word)
+        top = base**width - 1
+        value = sum(x*base**i for i, x in enumerate(reversed(word)))
+        for x in word:
+            yield tuple(value + digit*(top//(base-1)) > top for digit in range(base))
+            value = base*value - x*top
+
+    for base, width in [(2, 8), (3, 6), (4, 5), (5, 5), (7, 4), (10, 4), (12, 4)]:
+        fibers = {}
+        for word in cartesian_product(range(base), repeat=width):
+            if min(word) == max(word):
+                continue
+            counts = tuple(sum(row[1:-1]) for row in overflows(word, base))
+            fibers.setdefault(counts, set()).add(word)
+        for counts, words in fibers.items():
+            actual = tuple(carry_preimages(base, counts))
+            if len(actual) != len(words) or set(actual) != words:
+                return False
+            edges = list(zip(counts, counts[1:]+counts[:1]))
+            ties = sum(a == b for a, b in edges)
+            low = sum(counts) + sum(a > b for a, b in edges)
+            sums = {low+j: comb(ties, j) for j in range(ties+1) if ties < width or 0 < j < ties}
+            if Counter(map(sum, words)) != sums:
+                return False
+    digits = scene(10, 7)["digits"]
+    counts = scene(10, 7)["carry_counts"]
+    if counts != [1, 3, 2, 7, 5, 6] or scene(10, 3)["carry_counts"] is not None:
+        return False
+    silent_additions = []
+    for d, carry in enumerate(zip(*overflows(digits, 10))):
+        # Compare actual carries with the printed word from whole-number
+        # addition. The initial and final prints agree even if all six change.
+        pairs = [x+y for x, y in zip(carry, carry[3:])]
+        opposite = [9+2*d-10*x+y for x, y in zip(pairs, pairs[1:]+pairs[:1])]
+        printed = list(map(int, f"{(142857+d*111111) % 999999:06d}"))
+        if opposite != [x+y for x, y in zip(printed, printed[3:])]:
+            return False
+        if (len(set(pairs)) == 1) != (len(set(opposite)) == 1):
+            return False
+        if silent(printed, 3):
+            silent_additions.append(d)
+    if silent_additions != [0, 1, 4, 5, 8, 9]:
+        return False
+    families = set()
+    for order in permutations(counts):
+        if order[0] != 1 or any(i+j != 8 for i, j in zip(order, order[3:])):
+            continue
+        for word in carry_preimages(10, order):
+            if sorted(word) == sorted(digits):
+                families.add(word)
+    if {''.join(map(str, w)) for w in families} != {"125874", "142857", "175824"}:
+        return False
+    for word in families:
+        q = Fraction(int(''.join(map(str, word))), 999999)
+        path = track_scene(q.denominator, 10, q.numerator)
+        if path["prefix"] or len(path["cycle"]) != 27:
+            return False
+        # Count actual additions between divisions, without reading the digits back.
+        cuts = [i for i, y in enumerate(path["cycle"], 1) if (y+q.denominator) % 10 == 0]
+        if [b-a for a, b in zip([0]+cuts, cuts)] != list(reversed(word)):
+            return False
+    before, after = [list(map(sum, zip(*overflows(w, 10)))) for w in ((1,2,4,8,7,5), (1,2,5,8,7,4))]
+    return [(j, x, y) for j, (x, y) in enumerate(zip(before, after)) if x != y] == [(4, 2, 3), (5, 4, 3)]
+
+
+ok("7-backgrounds", check_backgrounds(), "carry counts at every cut and three distinct 27-step cycles")
+
 
 def whole_rows(values, modulus):
     return [s for size in (2,3) for s in combinations(range(len(values)),size)
@@ -543,6 +614,68 @@ ok("11-twin", class_number(23) == 3 and abs(sum((-1) ** i * d for i, d in enumer
    and silent(scene(10, 17)["digits"], 2),
    "for 1/23 the same channel sounds 33 = 11 x 3; for 1/17, a prime that is 1 mod 4, it is silent")
 
+def check_quiet_places():
+    """Count by the values of two digit blocks, independently of cyclic carries."""
+    for b, m, separate in [(2, 3, 7), (2, 6, 21), (10, 6, 333333), (2, 18, 29127)]:
+        for signed in (False, True):
+            alphabet = range(1-b if signed else 0, b)
+            tail = m//2
+            def blocks(size):
+                counts = {}
+                for digits_ in cartesian_product(alphabet, repeat=size):
+                    value = 0
+                    for d in digits_:
+                        value = b*value + d
+                    key = value, size - digits_.count(0)
+                    counts[key] = counts.get(key, 0) + 1
+                return counts
+            low = blocks(tail)
+            totals = [0]*(m+1)
+            modulus = b**m-1
+            # A nonzero multiple of the separate modulus strictly inside
+            # the two extremes passes every channel and fails the joint test.
+            for (v, cost), n in blocks(m-tail).items():
+                for target in range(separate-modulus, modulus, separate):
+                    if target:
+                        for j in range(tail+1):
+                            totals[cost+j] += n*low.get((target-v*b**tail, j), 0)
+            first = next((i for i, n in enumerate(totals) if n), None)
+            out = discrepancy(b, m, signed=signed)
+            if out["minimum"] != first or out["count"] != (totals[first] if first else 0):
+                return False
+            word = out["word"]
+            if first is not None:
+                value = sum(d * b**i for i, d in enumerate(reversed(word)))
+                if (len(word) != m or any(d not in alphabet for d in word) or
+                        m-word.count(0) != first or value % separate or not value % modulus):
+                    return False
+            elif word is not None:
+                return False
+    return True
+
+
+def check_quiet_rotations():
+    for start in range(18):
+        for required, expected in [((0, 1), (6, 2)), ((0, 2), (6, 2)), ((1, 2), (6, 2)),
+                                   ((0, 1, 3), (6, 2)), ((0, 1, 2), (7, 2)),
+                                   ((0, 1, 2, 3), (None, 0))]:
+            quiet = [(start+j) % 18 for j in required]
+            row = discrepancy(2, 18, quiet=quiet)
+            if (row["minimum"], row["count"]) != expected:
+                return False
+            if row["word"] and any(row["word"][j] for j in quiet):
+                return False
+        active = [(start+j) % 18 for j in range(0, 18, 3)]
+        row = discrepancy(2, 18, active=active)
+        if (row["minimum"], row["count"]) != (6, 2) or not all(row["word"][j] for j in active):
+            return False
+    return True
+
+
+ok("11-place", check_quiet_places(), "minima and multiplicities from independent block values")
+ok("11-cut", check_quiet_rotations(), "moving one zero changes six to seven at every cut")
+
+
 def check_residual_tower():
     """Compare the joint criterion with actual roots, including perfect powers."""
     counts = {(2,2):2125, (3,2):1047, (5,2):1041, (6,2):1091, (7,2):1079,
@@ -615,7 +748,7 @@ def check_midy_denulling():
     g10 = [280 // d for d in f10]
     if circulant_det_exact(f10) != 0 or circulant_det_exact(g10) != 729 * 405241535439:
         return False
-    # Quadratic de-nulling works across b >= 3 (even when p > b introduces zero digits)
+    # Squaring can restore rank even with zero digits. Test its limit below.
     for bb, pp in ((3, 7), (5, 7), (10, 7), (10, 17), (10, 19)):
         digs = scene(bb, pp)["digits"]
         if circulant_det_exact(digs) != 0 or circulant_det_exact([d * d for d in digs]) == 0:
@@ -638,6 +771,14 @@ ok("13a", check_midy_denulling(),
    "x^2 restores full rank across (3,7),(5,7),(10,7),(10,17),(10,19); base 2 stays singular under every pointwise map for h>=2")
 ok("13a-twin", circulant_det_exact(scene(2, 3)["digits"]) != 0 and circulant_det_exact(scene(4, 5)["digits"]) != 0,
    "period-2 boundary twin (h=1): (2,3) and (4,5) have no divisor d>1 of h, so det C(f) != 0 before any transform")
+
+trits = scene(3, 14)["digits"]
+adjacent = list(zip(trits, trits[1:]+trits[:1]))
+ok("13a-window", trits == [0,0,1,2,2,1] and sorted(trits[::2]) == sorted(trits[1::2])
+   and forced_silences(trits) == [2] and not silent([x*x for x in trits], 3)
+   and circulant_det_exact([x*x for x in trits]) == 0 and not forced_silences(adjacent)
+   and circulant_det_exact([int(t == (0,0)) for t in adjacent]) == 1,
+   "the 00 window reveals a channel that every single-digit weighting misses")
 
 
 def smallest_prime_factor(num):
@@ -768,7 +909,11 @@ def check_binary_plane_trap_and_d3_saturation():
     if generated(0b1011) & generated(0b1101) != {0,127}:
         return False
 
-    # Desarguesian saturation 2d == 2^d - 2 holds uniquely at d = 3 across 1..30; d=4 fails since 14 !| 8
+    # Compare the actual return, including even dimensions and m = 3.
+    for d in range(2, 31):
+        m = (1 << d)-1
+        if order(m + (m-1)//2, m) != (1 if d == 2 else d*(1+d%2)):
+            return False
     sat_ds = [d for d in range(1, 31) if 2 * d == (1 << d) - 2]
     phi15 = sum(1 for u in range(1, 15) if gcd(u, 15) == 1)
     return sat_ds == [3] and phi15 == 8 and (phi15 % 14 != 0)
@@ -780,36 +925,55 @@ ok("13d-twin", (8 % 7) in {1, 2, 4} and (16 % 7) in {1, 2, 4} and (3 % 7) in {3,
    "binary/hex twins: octal 8==1 and hex 16==2 stay trapped on Plane A, while base 3 exchanges A <-> B")
 
 
-def check_mask61_and_excised_sigma14():
-    q7 = [(10 * x) // 7 for x in range(7)]
-    orb = [pow(10, j, 7) for j in range(6)]
-    mask61 = 0b0111101
-    elems = [x for x in range(7) if (mask61 >> x) & 1]
-    u_raw = tuple(sum(q7[(x * step) % 7] for x in elems) for step in orb)
-    sig_sum = sum(elems)
-    word6 = 142857 * sig_sum - 999999 * (0 if sig_sum <= 7 else (1 if sig_sum <= 13 else 2))
-    d_vis = tuple(int(ch) for ch in f"{word6:06d}")
-    c_vec = tuple(2 for _ in range(6))
-    if d_vis != (0, 0, 0, 0, 0, 0) or u_raw != (18, 18, 18, 18, 18, 18):
+def check_subsets():
+    # Read each block as actually printed. Predict every ambiguity without
+    # using the digit sums, then compare the memberships, not just the sizes.
+    blocks = [tuple(map(int, f"{142857*i:06d}")) for i in range(7)]
+    groups, predicted = {}, {}
+    for bits in cartesian_product((0, 1), repeat=7):
+        mask = sum(x << i for i, x in enumerate(bits))
+        raw = tuple(sum(x*d for x, d in zip(bits, col)) for col in zip(*blocks))
+        key = (sum(bits[1:]), *(bits[i]-bits[7-i] for i in (1, 2, 3)))
+        groups.setdefault(raw, set()).add(mask)
+        predicted.setdefault(key, set()).add(mask)
+    if {frozenset(g) for g in groups.values()} != {frozenset(g) for g in predicted.values()}:
         return False
-    if not all(u_raw[j] == d_vis[j] + 10 * c_vec[j] - c_vec[(j + 1) % 6] for j in range(6)):
+    if groups[(18,)*6] != {60, 61, 90, 91, 102, 103}:
         return False
-    # 42 directed edges (u != v): Sigma hits 14 levels missing 14, max fiber 6 at Sigma=9; (Sigma, Delta) bijects 42/42
-    sigma_counts = {}
-    pairs = set()
-    for u in range(7):
-        for v in range(7):
-            if u != v:
-                s_val, d_val = q7[u] + q7[v], q7[v] - q7[u]
-                sigma_counts[s_val] = sigma_counts.get(s_val, 0) + 1
-                pairs.add((s_val, d_val))
-    return (len(sigma_counts) == 14 and 14 not in sigma_counts
-            and sigma_counts[9] == 6 and len(pairs) == 42)
+    records = {}
+    for raw, masks in groups.items():
+        for mask in masks:
+            total = sum(i for i in range(7) if (mask >> i) & 1)
+            value = 142857*total - 999999*((total > 7) + (total > 13))
+            shown = tuple(map(int, f"{value:06d}"))
+            diff = tuple(u-d for u, d in zip(raw, shown))
+            carry = []
+            for i in range(6):
+                start = sum(d*10**(5-j) for j, d in enumerate(diff[i:]+diff[:i]))
+                q, r = divmod(start, 999999)
+                if r:
+                    return False
+                carry.append(q)
+            records[mask] = (raw, shown, tuple(carry), mask & 7)
+    # A constant carry can hide the missing sixth label. Compare the
+    # surviving masks, then restore one addressed digit, at every cut.
+    twos = {m for m, (_, _, c, _) in records.items() if c == (2,)*6}
+    expected = groups[(18,)*6] | {m for m in records if bin(m >> 1).count("1") >= 5}
+    return (records[61] == ((18,)*6, (0,)*6, (2,)*6, 5) and twos == expected
+            and {m for m in twos if records[m][3] == 5} == {61, 125}
+            and all(len({(d[j], c, z) for _, d, c, z in records.values()}) == len(records)
+                    for j in range(6))
+            and all(records[127-mask] == (tuple(27-v for v in u), tuple(9-v for v in d),
+                                          tuple(2-v for v in c), 7-z)
+                    for mask, (u, d, c, z) in records.items()))
 
 
-ok("13e", check_mask61_and_excised_sigma14(),
-   "Mask 61 puts 100% of state in carries c=(2..2), U=(18..18) behind d_vis=(0..0); (Sigma,Delta) separates all 42 edges where Sigma omits 14")
-ok("13e-twin", ((10 * 5) // 7) + ((10 * 5) // 7) == 14 and 5 == 5,
+ok("13e", check_subsets(), "the same six subsets give raw 18, displayed 0 and carry 2 in every column")
+alphabet = [10*i//7 for i in range(7)]
+edges = [(u+v, v-u) for u, v in permutations(alphabet, 2)]
+ok("13e-twin", len(set(edges)) == 42 and len({s for s, d in edges}) == 14
+   and sum(s == 9 for s, d in edges) == 6
+   and [(u, v) for u in range(7) for v in range(7) if alphabet[u]+alphabet[v] == 14] == [(5, 5)],
    "excised-diagonal twin: Sigma=14 arises solely on the excised diagonal u=v=5 (Delta=0)")
 
 

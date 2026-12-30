@@ -18,6 +18,7 @@ From declared rules (one rule, one sequence, nothing fitted) it generates
 integer sequences and compares each with a copy of the OEIS that you supply.
 
     python3 prism.py scene 10 7
+    python3 prism.py discrepancy 2 18 [--unsigned] [--quiet 0 1 2]
     python3 prism.py rules
     python3 prism.py scan --oeis stripped.gz [--names names.gz] [--entries DIR] [--fetch CACHE]
     python3 prism.py diverge RULE_A RULE_B --base B
@@ -44,10 +45,12 @@ import gzip
 import hashlib
 import mmap
 import os
+import re
 import struct
 import sys
 import zlib
-from math import gcd
+from itertools import product
+from math import gcd, lcm, prod
 
 # --------------------------------------------------------------------------- #
 # exact arithmetic
@@ -158,6 +161,55 @@ def digits(value: int, base: int, width: int) -> list[int]:
     return out[::-1]
 
 
+def discrepancy(b: int, m: int, *, signed=True, quiet=(), active=()) -> dict:
+    """Sparsest m-place words divisible by every channel but not their product.
+
+    Positions start at the left with zero. Count words with their positions
+    fixed, including all distinct rotations. Return one example on ties.
+    """
+    if type(b) is not int or type(m) is not int or b < 2 or m < 1:
+        raise ValueError("use an integer base >= 2 and a positive width")
+    quiet, active = set(quiet), set(active)
+    if quiet & active or any(type(j) is not int or not 0 <= j < m for j in quiet | active):
+        raise ValueError("use disjoint quiet and active positions inside the word")
+    modulus = b**m - 1
+    separate = lcm(*(cyclotomic(k, b) for k in divisors(m)))
+    scale = modulus // separate
+
+    def keep(table, key, cost, count, word):
+        old = table.get(key)
+        if old is None or cost < old[0]:
+            table[key] = cost, count, word
+        elif cost == old[0]:
+            table[key] = cost, count + old[1], min(word, old[2])
+
+    # Every scaled carry is a nonzero integer strictly between -J and J.
+    # Its residue fixes the next residue but leaves two possible lifts.
+    best = {}
+    for start in range(1-scale if signed else 1, scale):
+        if not start:
+            continue
+        paths = {start: (0, 1, ())}
+        for j in range(m):
+            following = {}
+            for carry, (cost, count, prefix) in paths.items():
+                q, r = divmod(b*carry, scale)
+                for digit, after in ((q, r), (q+1, r-scale)):
+                    if abs(digit) >= b or (not signed and after < 0):
+                        continue
+                    if (j in quiet and digit) or (j in active and not digit):
+                        continue
+                    keep(following, after, cost + (digit != 0), count, prefix + (digit,))
+            paths = following
+            if not paths:
+                break
+        # Returning to the same residue alone accepts a different seam.
+        if start in paths:
+            keep(best, None, *paths[start])
+    minimum, count, word = best.get(None, (None, 0, None))
+    return dict(modulus=modulus, separate=separate, minimum=minimum, count=count, word=word)
+
+
 # --------------------------------------------------------------------------- #
 # the scene of one expansion
 # --------------------------------------------------------------------------- #
@@ -178,6 +230,19 @@ def _expansion_orbit(b: int, n: int) -> tuple[list[int], list[int]]:
             return orbit, dg
 
 
+def carry_preimages(b: int, counts):
+    """All nonconstant words producing the given counts in cyclic order."""
+    z = tuple(counts)
+    if type(b) is not int or b < 2 or not z or any(type(t) is not int or not 0 <= t <= b-2 for t in z):
+        raise ValueError("expected a base >= 2 and one count in 0..base-2 per cut")
+    choices = [(s, s+1) if s == t else (s + (s > t),) for s, t in zip(z, z[1:]+z[:1])]
+    # At equal counts the two digits can vary independently, except
+    # for constant words. Those need a convention at exact contact.
+    for word in product(*choices):
+        if min(word) != max(word):
+            yield word
+
+
 def scene(b: int, n: int) -> dict:
     """Purely repeating 1/n in base b: exact orbit, digit block and integer spectrum."""
     orbit, dg = _expansion_orbit(b, n)
@@ -185,15 +250,15 @@ def scene(b: int, n: int) -> dict:
     whole = b ** m - 1
     rep = whole // n
     spectrum = [(d, cyclotomic(d, b)) for d in divisors(m)]
-    product = 1
-    for _, v in spectrum:
-        product *= v
+    # The remainder at a cut supplies the fraction seen there. At
+    # period one a constant background can tie, so leave that choice open.
+    counts = [(b-1)*r//n for r in orbit] if m > 1 else None
     half = m % 2 == 0 and pow(b, m // 2, n) == n - 1
     return {
         "base": b, "modulus": n, "period": m,
         "repetend": rep, "digits": dg,
-        "orbit": orbit,
-        "spectrum": spectrum, "spectrum_product_is_whole": product == whole,
+        "orbit": orbit, "carry_counts": counts,
+        "spectrum": spectrum, "spectrum_product_is_whole": prod(v for _, v in spectrum) == whole,
         "carries_modulus": [d for d, v in spectrum if gcd(v, n) > 1],
         "half_turn_is_complement": half,
         "halves_sum_to_all_top_digits": half and all(dg[i] + dg[i + m // 2] == b - 1 for i in range(m // 2)),
@@ -257,6 +322,24 @@ def silent(values: list[int], d: int) -> bool:
         step = d // p
         s = [s[(j - step) % d] - s[j] for j in range(d)]
     return not any(s)
+
+
+def forced_silences(labels) -> list[int]:
+    """Channels silent under every real weighting of these hashable labels.
+
+    Equal labels get the same weight. Use tuples to make a neighbouring
+    digit available, keeping the original cyclic positions.
+    """
+    labels = tuple(labels)
+    if not labels:
+        raise ValueError("a period must contain at least one occurrence")
+    remaining = divisors(len(labels))
+    for label in set(labels):
+        indicator = [int(x == label) for x in labels]
+        remaining = [d for d in remaining if silent(indicator, d)]
+        if not remaining:
+            break
+    return remaining
 
 
 def cyclotomic_polynomial(d: int) -> list[int]:
@@ -446,8 +529,13 @@ def show_scene(s: dict) -> str:
     L = [f"1/{n} in base {b}",
          f"  period      {m}   (the order of {b} modulo {n})",
          f"  repetend    {s['repetend']}   digits {' '.join(map(str, s['digits']))}",
-         f"  orbit       {' '.join(map(str, s['orbit']))}   (remainders the digits are read from)",
-         f"  spectrum    {b}^{m} - 1 = " + " * ".join(f"Phi_{d}" for d, _ in s["spectrum"])]
+         f"  orbit       {' '.join(map(str, s['orbit']))}   (remainders the digits are read from)"]
+    if s["carry_counts"] is None:
+        L.append("  carries     constant word: choose a display at exact contact")
+    else:
+        trial = f"uniform additions 1 to {b-2}" if b > 2 else "no interior additions"
+        L.append("  carries     " + " ".join(map(str, s["carry_counts"])) + f"   (counts by cut, {trial})")
+    L.append(f"  spectrum    {b}^{m} - 1 = " + " * ".join(f"Phi_{d}" for d, _ in s["spectrum"]))
     for d, v in s["spectrum"]:
         fs, left = factor_bounded(v)
         f = " * ".join(f"{p}^{e}" if e > 1 else str(p) for p, e in sorted(fs.items())) or "1"
@@ -726,6 +814,8 @@ def class_number(p: int) -> int:
 
 
 def generate(rule: str, b: int, k: int) -> list[int]:
+    if b < 2 or k < 0:
+        raise ValueError("need a radix of at least 2 and a nonnegative term count")
     return RULES[rule][1](b, k)
 
 
@@ -745,14 +835,34 @@ def diverge(rule_a: str, rule_b: str, b: int, k: int = 400) -> dict:
             "a": None if at is None else xs[at], "b": None if at is None else ys[at]}
 
 
+def _listed(a: str, row: str, take=None) -> list[int]:
+    # Never filter out a bad term. That would join its neighbours and
+    # change the address of every later term in both scan and index.
+    # Text probes and integer comparisons need the same decimal spelling.
+    if not re.fullmatch(r",(?:(?:0|-?[1-9][0-9]*),)+", row):
+        raise ValueError(f"{a}: expected consecutive comma-delimited decimal integers")
+    if take == 0:
+        return []
+    return [int(s) for s in row[1:-1].split(",", -1 if take is None else take)[:take]]
+
+
 def load_terms(path: str) -> list[tuple[str, str]]:
     """[(A-number, ',t1,t2,...,')] from a stripped.gz the user supplies."""
     out = []
-    with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            if line.startswith("A"):
-                a, _, rest = line.partition(" ")
-                out.append((a, rest.strip()))
+    ids = set()
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        for i, line in enumerate(fh, 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            a, _, row = line.strip().partition(" ")
+            if not re.fullmatch(r"A[0-9]+", a) or a in ids:
+                raise ValueError(f"{path}:{i}: invalid or repeated sequence identifier {a!r}")
+            ids.add(a)
+            row = row.strip()
+            _listed(a, row, 0)
+            out.append((a, row))
+    if not out:
+        raise ValueError(f"{path}: no listed sequences to compare")
     return out
 
 
@@ -897,9 +1007,8 @@ def build_index(catalogue: list[tuple[str, str]], probe: int = 10, starts: int =
     from array import array
     size, mask = 1 << bits, (1 << bits) - 1
     keys = array("I")
-    for _, row in catalogue:
-        head = row.strip(",").split(",", probe + starts)[:probe + starts - 1]
-        vals = [int(x) for x in head if x.lstrip("-").isdigit()]
+    for a, row in catalogue:
+        vals = _listed(a, row, probe + starts - 1)
         for s in range(starts):
             keys.append(fingerprint(vals[s:s + probe]) & mask if len(vals) >= s + probe else size)
     count = array("I", bytes(4 * (size + 2)))
@@ -1230,8 +1339,7 @@ def index_lookup(index: dict | FlatIndex, catalogue: list[tuple[str, str]], run:
     out = []
     for e in bucket:
         r, s = divmod(e, starts)
-        head = catalogue[r][1].strip(",").split(",", s + len(run) + 1)[s:s + len(run)]
-        if [int(x) for x in head if x.lstrip("-").isdigit()] == run:
+        if _listed(*catalogue[r], take=s + len(run))[s:] == run:
             out.append((r, s))
     return out
 
@@ -1253,7 +1361,7 @@ def where(terms: list[int], catalogue: list[tuple[str, str]], index: dict | Flat
             # slide the window: take out the term that left (it had been turned probe - 1 times), turn, add the new one
             f = _turn(f ^ _turn(terms[j - 1] % _M61, _STEP * (probe - 1)), _STEP) ^ (terms[j + probe - 1] % _M61)
         for r, s in index_lookup(index, catalogue, terms[j:j + probe], f):
-            theirs = [int(x) for x in catalogue[r][1].strip(",").split(",") if x.lstrip("-").isdigit()][s:]
+            theirs = _listed(*catalogue[r])[s:]
             n = min(len(theirs), len(terms) - j)
             if n >= enough and theirs[:n] == terms[j:j + n] and not says_little(terms, j, n):
                 out.append({"a": catalogue[r][0], "ours_from": j + 1, "theirs_from": s + 1, "agree": n})
@@ -1292,7 +1400,7 @@ def confront(terms: list[int], catalogue: list[tuple[str, str]], probe: int = 10
         for a, row in catalogue:
             if needle not in row:
                 continue
-            theirs = [int(x) for x in row.strip(",").split(",") if x.lstrip("-").isdigit()]
+            theirs = _listed(a, row)
             for at in range(len(theirs) - probe + 1):
                 if theirs[at:at + probe] != run:
                     continue
@@ -1348,7 +1456,8 @@ def _examples_by_entry(hits):
 def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, slack: int = 3) -> str:
     """Classify this rule and base using the supplied finite comparisons.
 
-    CONSTANT   The supplied terms contain at most one distinct value.
+    TOO_FEW_TERMS   No terms were generated.
+    CONSTANT   The supplied terms contain one distinct value.
     AGREES     At least one untied placement agrees over its full overlap,
                reaches `enough` terms and passes the frequency threshold.
     TIED       All placements meeting those criteria have competing rules.
@@ -1358,7 +1467,9 @@ def verdict(hits: list[dict], enough: int = 20, terms: list[int] | None = None, 
 
     A finite verdict describes this catalogue, these starts and these terms.
     """
-    if terms is not None and len(set(terms)) <= 1:
+    if terms == []:
+        return "TOO_FEW_TERMS"
+    if terms is not None and len(set(terms)) == 1:
         return "CONSTANT"
     same = [h for h in hits if h["differs_at"] is None]
     strong = [h for h in same if h["agree"] >= enough
@@ -1940,10 +2051,10 @@ def selftest() -> int:
     expect("Phi_d(b) against the polynomials written out: Phi_4(b) = b^2 + 1, Phi_12(b) = b^4 - b^2 + 1",
            all(cyclotomic(4, b) == b * b + 1 and cyclotomic(12, b) == b ** 4 - b * b + 1 for b in range(2, 40)))
     expect("the product of Phi_d(b) over d dividing m is b^m - 1, for b up to 12 and m up to 24",
-           all(_prod(cyclotomic(d, b) for d in divisors(m)) == b ** m - 1
+           all(prod(cyclotomic(d, b) for d in divisors(m)) == b ** m - 1
                for b in range(2, 13) for m in range(1, 25)))
     expect("twin: leaving one divisor out breaks that product",
-           _prod(cyclotomic(d, 10) for d in divisors(6) if d != 3) != 10 ** 6 - 1)
+           prod(cyclotomic(d, 10) for d in divisors(6) if d != 3) != 10 ** 6 - 1)
     expect("order agrees with direct powering for every base up to 12 and modulus up to 200",
            all(order(b, n) == 0 or (pow(b, order(b, n), n) == 1
                and all(pow(b, j, n) != 1 for j in range(1, order(b, n))))
@@ -2112,7 +2223,7 @@ def selftest() -> int:
     expect("the signature of a permutation (totient(d) x cycles whose length d divides) equals the trace of its "
            "channel d divided by the return length, for six cycle types",
            all(signature(t, m)[d] == _trace_rank(t, m, d)
-               for t in types for m in [_lcm(t)] for d in divisors(m)))
+               for t in types for m in [lcm(*t)] for d in divisors(m)))
     expect("and the signature sums to the number of items: 3 + 2 + 6 + 4 = 15 for cycles of length 3, 6, 6",
            signature([3, 6, 6], 6) == {1: 3, 2: 2, 3: 6, 6: 4} and sum(signature([3, 6, 6], 6).values()) == 15)
     a7 = alignments(10, 7)
@@ -2245,6 +2356,16 @@ def selftest() -> int:
     expect("a shared probe cannot replace the listed row",
            extended_hit([4, 7, 99] + trial)["agree"] == 6
            and extended_hit([4, 7, 99, 22, 29])["source"] == "listed")
+    for gap in ("?", ""):
+        broken = [("A000000", f",4,7,{gap},11,16,")]
+        for call in (lambda: confront(trial, broken, probe=2),
+                     lambda: build_index(broken, probe=2, bits=4)):
+            try:
+                call()
+            except ValueError as exc:
+                expect("a missing listed term cannot silently join 7 to 11", "A000000" in str(exc))
+            else:
+                expect("a missing listed term was used as an adjacency", False)
     expect("each complete placement agrees at 22; neither order establishes the next term",
            all(extended_hit(sequence)["agree"] == 5 and extended_hit(sequence)["differs_at"] is None
                for sequence in (trial + alternative, alternative + trial)))
@@ -2399,7 +2520,8 @@ def selftest() -> int:
             except ValueError:
                 return True
 
-        raw_idx = bytearray(open(idx_path, "rb").read())
+        with open(idx_path, "rb") as stream:
+            raw_idx = bytearray(stream.read())
         legacy_path = os.path.join(tmpdir, "legacy.pidx")
         legacy = idx_big.copy()
         del legacy["catalogue_digest"]
@@ -2450,6 +2572,7 @@ def selftest() -> int:
            generate("period-coprime", 10, 7) == [1, 6, 1, 2, 6, 16, 18])
     expect("a sample with only one value receives CONSTANT regardless of the catalogue",
            verdict(confront([0] * 50, cat2), terms=[0] * 50) == "CONSTANT"
+           and verdict([], terms=[]) == "TOO_FEW_TERMS"
            and generate("excluded-digits", 2, 60) == [0] * 60)
     expect("twin: a run found nowhere is ABSENT", verdict(confront([2, 71, 828, 18, 28, 45, 90, 4, 5, 23], cat2)) == "ABSENT")
 
@@ -2505,20 +2628,6 @@ def selftest() -> int:
     return 1 if bad else 0
 
 
-def _prod(xs) -> int:
-    out = 1
-    for x in xs:
-        out *= x
-    return out
-
-
-def _lcm(xs) -> int:
-    out = 1
-    for x in xs:
-        out = out * x // gcd(out, x)
-    return out
-
-
 # --------------------------------------------------------------------------- #
 # command line
 # --------------------------------------------------------------------------- #
@@ -2530,6 +2639,12 @@ def main(argv=None) -> int:
     sc = sub.add_parser("scene", help="everything about 1/n in base b")
     sc.add_argument("base", type=int)
     sc.add_argument("modulus", type=int)
+    ds = sub.add_parser("discrepancy", help="minimize nonzero places in a failed joint carry")
+    ds.add_argument("base", type=int)
+    ds.add_argument("width", type=int)
+    ds.add_argument("--unsigned", action="store_true", help="use only ordinary nonnegative digits")
+    ds.add_argument("--quiet", nargs="+", type=int, default=[], help="force zeros at positions numbered from 0")
+    ds.add_argument("--active", nargs="+", type=int, default=[], help="force nonzero digits at these positions")
     sn = sub.add_parser("scan", help="generate each rule's sequence and look it up")
     sn.add_argument("--oeis", required=True, help="path to your copy of stripped.gz")
     sn.add_argument("--names", help="path to your copy of names.gz")
@@ -2574,16 +2689,47 @@ def main(argv=None) -> int:
     sub.add_parser("rules", help="list the rules")
     sub.add_parser("selftest", help="every statement with a case it fails on")
     a = ap.parse_args(argv)
+    if a.cmd in ("scan", "where"):
+        try:
+            bases = [int(x) for x in a.bases.split(",")]
+        except ValueError:
+            ap.error("expected a comma-separated list of integer bases")
+    else:
+        bases = [getattr(a, "base", 2)]
+    if min(bases) < 2 or (getattr(a, "terms", None) is not None and a.terms < 0):
+        ap.error("need a radix of at least 2 and a nonnegative term count")
+    if getattr(a, "probe", 1) < 1 or getattr(a, "starts", 1) < 1:
+        ap.error("need a positive probe length and number of starts")
+    if a.cmd == "index" and not 1 <= a.bits <= 28:
+        ap.error("the flat index requires 1 to 28 address bits")
+    try:
+        catalogue = load_terms(a.oeis) if getattr(a, "oeis", None) is not None else None
+    except (OSError, ValueError, EOFError) as exc:
+        ap.error(str(exc))
 
     if a.cmd == "selftest":
         return selftest()
+    if a.cmd == "discrepancy":
+        try:
+            row = discrepancy(a.base, a.width, signed=not a.unsigned, quiet=a.quiet, active=a.active)
+        except ValueError as exc:
+            ap.error(str(exc))
+        print(f"Separate modulus {row['separate']}, joint modulus {row['modulus']}")
+        if row["word"] is None:
+            print("No discrepancy under these conditions.")
+        else:
+            print(f"Minimum nonzero places {row['minimum']}, minimizing words {row['count']}")
+            print("One word", *row["word"])
+        return 0
     if a.cmd == "rules":
         for name, (definition, _) in RULES.items():
             print(f"{name:<15} {definition}")
         return 0
     if a.cmd == "diverge":
         d = diverge(a.rule_a, a.rule_b, a.base, a.terms)
-        if d["first_difference"] is None:
+        if not d["compared"]:
+            print(f"base {a.base}: no terms available for comparison between '{a.rule_a}' and '{a.rule_b}'.")
+        elif d["first_difference"] is None:
             print(f"base {a.base}: '{a.rule_a}' and '{a.rule_b}' agree on all {d['compared']} terms compared. "
                   f"That is not a proof that they are the same.")
         else:
@@ -2591,7 +2737,6 @@ def main(argv=None) -> int:
                   f"and first differ at term {d['first_difference']}: {d['a']} against {d['b']}.")
         return 0
     if a.cmd == "index":
-        catalogue = load_terms(a.oeis)
         idx = build_index(catalogue, probe=a.probe, starts=a.starts, bits=a.bits)
         meta = write_index(idx, a.out)
         print(f"wrote {meta['path']}: {meta['file_size']} bytes, {meta['num_entries']} windows of "
@@ -2599,7 +2744,6 @@ def main(argv=None) -> int:
               f"depth {meta['fold_depth']})")
         return 0
     if a.cmd == "where":
-        catalogue = load_terms(a.oeis)
         flat: FlatIndex | None = None
         if a.index:
             if not os.path.isfile(a.index):
@@ -2620,7 +2764,7 @@ def main(argv=None) -> int:
             found = 0
             matched_entries = set()
             for rule in RULES:
-                for b in [int(x) for x in a.bases.split(",")]:
+                for b in bases:
                     terms = generate(rule, b, a.terms)
                     for h in where(terms, catalogue, index):
                         if h["ours_from"] > 4:              # the first four positions are the scan's own
@@ -2641,7 +2785,6 @@ def main(argv=None) -> int:
             print(f"No common range to compare. Generated {len(xs)} and {len(ys)} terms.")
             return 0
         scope = f"through {top} in the two sampled prefixes" if top is not None else "in the sampled prefixes"
-        catalogue = load_terms(a.oeis) if a.oeis else None
         for name, other, left in ((a.rule_a, a.rule_b, only_a), (a.rule_b, a.rule_a, only_b)):
             print(f"base {a.base}: in '{name}' and not in '{other}', {len(left)} term(s) "
                   f"{scope}: {', '.join(map(str, left[:24]))}"
@@ -2657,7 +2800,6 @@ def main(argv=None) -> int:
         if os.path.isfile(src):
             with open(src, "rt", encoding="utf-8", errors="replace") as fh:
                 src = fh.read()
-        catalogue = load_terms(a.oeis) if a.oeis else None
         seq_lookup_fn = None
         if catalogue is not None:
             cat_rows = dict(catalogue)
@@ -2669,7 +2811,7 @@ def main(argv=None) -> int:
                     raw_row = cat_rows.get(anum)
                     if raw_row is None:
                         raise ValueError(f"LODA seq {anum} not found in {a.oeis}")
-                    cat_cache[sid] = [int(x) for x in raw_row.strip(",").split(",") if x.lstrip("-").isdigit()]
+                    cat_cache[sid] = _listed(anum, raw_row)
                 vals = cat_cache[sid]
                 if idx < 0 or idx >= len(vals):
                     raise ValueError(f"LODA seq A{sid:06d}[{idx}] out of range in {a.oeis} (have {len(vals)} terms)")
@@ -2699,7 +2841,6 @@ def main(argv=None) -> int:
             print(exc)
             return 2
         return 0
-    catalogue = load_terms(a.oeis)
     names = load_names(a.names) if a.names else {}
     cache: dict[str, list[int] | None] = {}
 
@@ -2710,7 +2851,7 @@ def main(argv=None) -> int:
         return cache[anum]
     use_long = bool(a.entries or a.fetch)              # either source turns long-list comparison on
     hint = "" if use_long else "; pass --fetch or --entries to compare against long term lists"
-    n_terms = a.terms or (150 if use_long else 45)
+    n_terms = (150 if use_long else 45) if a.terms is None else a.terms
     print(f"catalogue: {len(catalogue)} sequences from {a.oeis.rsplit('/', 1)[-1]}; "
           + ("a candidate still matching at the end of its listed terms can use an available longer list"
              + (" (OEIS download cache: " + a.fetch + ")" if a.fetch else "")
@@ -2719,7 +2860,6 @@ def main(argv=None) -> int:
     print(f"terms generated per rule and base: up to {n_terms}; a verdict of AGREES needs {a.enough} matching terms")
     tally: dict[str, int] = {}
     absent: list[tuple[str, int, list[int]]] = []
-    bases = [int(x) for x in a.bases.split(",")]
     results: dict[tuple[str, int], tuple[list[int], list[dict]]] = {}
     for b in bases:                       # every rule in a base first, so that ties between rules can be seen
         per = {}

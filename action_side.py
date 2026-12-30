@@ -294,6 +294,24 @@ def s8_realization() -> dict:
     side_a = sorted((c for c, s in side_map.items() if s == 0), key=sorted)
     side_b = sorted((c for c, s in side_map.items() if s == 1), key=sorted)
 
+    # All charts give the same count at four visible positions. Keep
+    # *which* positions they constrain. Their shared planes identify
+    # pairs even after the two charts have lost their names.
+    def matching(overlap):
+        classes = {}
+        for i in range(8):
+            signature = frozenset(w for w in overlap if w >> i & 1)
+            classes[signature] = classes.get(signature, 0) | (1 << i)
+        pairs = frozenset(classes.values())
+        if (any(bin(p).count("1") != 2 for p in pairs)
+                or {p | q for p, q in combinations(pairs, 2)} != overlap - {0, 255}):
+            raise ArithmeticError("shared planes do not recover their pairs")
+        return pairs
+
+    contacts = [a & b for a in side_a for b in side_b if len(a & b) == 8]
+    matchings = {matching(common) for common in contacts}
+    same_side = {len(a & b) for side in (side_a, side_b) for a, b in combinations(side, 2)}
+
     # Lines of PG(3,2) on side A: triples sharing a 4-codeword intersection
     line_map: dict[frozenset[int], set[int]] = {}
     for i, a1 in enumerate(side_a):
@@ -419,7 +437,9 @@ def s8_realization() -> dict:
         "codes": len(side_map),
         "side_a": len(side_a),
         "side_b": len(side_b),
-        "contacts": sum(1 for a in side_a for b in side_b if len(a & b) == 8),
+        "contacts": len(contacts),
+        "matchings": len(matchings),
+        "same_side": sorted(same_side),
         "sections": sum(1 for a in side_a for b in side_b if len(a & b) == 2),
         "lines": len(line_map),
         "lines_xor_zero": all((a_to_vec[a] ^ a_to_vec[b] ^ a_to_vec[c]) == 0 for a, b, c in map(sorted, line_map.values())),
@@ -623,6 +643,9 @@ def selftest() -> int:
            (s8["codes"], s8["side_a"], s8["side_b"]) == (30, 15, 15)
            and (s8["contacts"], s8["sections"], s8["lines"]) == (105, 120, 35)
            and s8["lines_xor_zero"])
+    expect("six shared planes recover a different perfect matching at every contact, "
+           "while distinct charts on one side share just two planes",
+           s8["matchings"] == s8["contacts"] == 7 * 5 * 3 and s8["same_side"] == [4])
     expect("every one of the 40,320 permutations of S_8 induces a matrix in GL(4,2) (20,160 even and 20,160 odd), "
            "obeying the inverse-seat law: P(s^-1) = P(s)^-1 for even s, and P(s^-1) = P(s)^T for odd s",
            (s8["even_mats"], s8["odd_mats"]) == (20160, 20160)
